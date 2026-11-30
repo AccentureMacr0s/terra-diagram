@@ -3,7 +3,7 @@ name: offline-validate
 # MODE 1: OFFLINE. No AWS credentials, no id-token permission.
 on:
   push:
-    branches: [main, develop, "feature/**"]
+    branches: [master, develop, "feature/**"]
   pull_request:
 
 permissions:

@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: aws-${{ inputs.profile }}
     # Only the trusted default/develop branches may obtain AWS credentials.
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
     steps:
       - uses: actions/checkout@v4
 

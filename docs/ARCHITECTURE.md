@@ -9,10 +9,10 @@
 
 An S3 backend or AWS data sources may need AWS at `init`; check them separately.
 Untrusted third-party Terraform is never executed with real credentials. `plan-oidc.yml`
-runs only on `main`/`develop`, behind protected Environments `aws-dev|test|prod`.
+runs only on `master`/`develop`, behind protected Environments `aws-dev|test|prod`.
 
 ## Branch model
-- `main`: protected, releases only. `develop`: integration; PRs target it.
+- `master`: protected, releases only. `develop`: integration; PRs target it.
 - `feature/offline-mode`, `feature/mock-mode`, `feature/oidc-plan`: one per mode.
 
 ## Planned separate repos

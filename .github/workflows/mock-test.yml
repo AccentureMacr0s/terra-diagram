@@ -3,7 +3,7 @@ name: mock-test
 # MODE 2: MOCK. terraform test + mock_provider, no AWS account or credentials.
 on:
   push:
-    branches: [main, develop, "feature/**"]
+    branches: [master, develop, "feature/**"]
   pull_request:
 
 permissions:

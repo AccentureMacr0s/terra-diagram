@@ -105,3 +105,25 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DrawioTest(unittest.TestCase):
+    def test_drawio_has_aws_groups_and_edges(self):
+        import os
+        import sys
+
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import drawio_diagram
+
+        plan = {
+            "resource_changes": [
+                {"address": "aws_vpc.v", "type": "aws_vpc", "name": "v", "change": {"actions": ["create"]}},
+                {"address": "aws_instance.i", "type": "aws_instance", "name": "i", "change": {"actions": ["create"]}},
+            ],
+            "configuration": {"root_module": {"resources": [
+                {"address": "aws_instance.i", "expressions": {"x": {"references": ["aws_vpc.v"]}}}]}},
+        }
+        xml = drawio_diagram.render(plan, account="dev", region="eu-central-1")
+        self.assertIn("group_account", xml)
+        self.assertIn("resIcon=mxgraph.aws4.ec2", xml)
+        self.assertIn('source="n_aws_vpc_v"', xml)

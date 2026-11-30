@@ -1,0 +1,16 @@
+repos:
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.96.2
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_docs
+        args: [--args=--config=.terraform-docs.yml]
+        files: ^terraform/
+  - repo: local
+    hooks:
+      - id: readme-diagram
+        name: refresh README mermaid + draw.io diagram
+        entry: python3 scripts/update_readme.py
+        language: system
+        pass_filenames: false
+        files: ^(terraform/.*\.tf|scripts/.*\.py)$
