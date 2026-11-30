@@ -32,3 +32,6 @@ role ARN; the workflow selects the profile via input instead of asking for IDs.
 - Generate TF from text: `python scripts/terra_diagram.py generate examples/input.txt terraform/generated.tf`
 - Diagram from plan: `python scripts/terra_diagram.py diagram plan.json docs/diagram.md`
 - Tests: `python -m unittest discover tests`
+
+## Terraform Style
+- Use the official `terraform-aws-modules` (e.g. https://github.com/terraform-aws-modules/terraform-aws-vpc) by default; use raw `resource` blocks only when no suitable module exists.
