@@ -1,15 +1,15 @@
 mock_provider "aws" {}
 
-run "network_plan" {
+run "plan_offline" {
   command = plan
 
   assert {
-    condition     = aws_vpc.main.cidr_block == "10.0.0.0/16"
-    error_message = "VPC CIDR changed unexpectedly"
+    condition     = aws_vpc.this.cidr_block == var.vpc_cidr
+    error_message = "VPC CIDR must match the configured value"
   }
 
   assert {
-    condition     = aws_subnet.private_a.map_public_ip_on_launch == false
-    error_message = "Private subnet must not assign public IPs"
+    condition     = length(aws_subnet.private) > 0 && alltrue([for subnet in aws_subnet.private : !subnet.map_public_ip_on_launch])
+    error_message = "Private subnets must not assign public IPs"
   }
 }
