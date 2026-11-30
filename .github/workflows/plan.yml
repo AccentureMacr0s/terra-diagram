@@ -1,0 +1,85 @@
+name: terraform-plan
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Account profile from accounts/registry.json (empty = repo variables)
+        required: false
+        default: ""
+
+permissions:
+  id-token: write # OIDC
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve account profile
+        id: acct
+        env:
+          PROFILE: ${{ github.event.inputs.profile }}
+          DEFAULT_ROLE: ${{ vars.AWS_PLAN_ROLE_ARN }}
+        run: |
+          if [ -n "$PROFILE" ]; then
+            ROLE=$(jq -er --arg p "$PROFILE" '.[$p].plan_role_arn' accounts/registry.json)
+          else
+            ROLE="$DEFAULT_ROLE"
+          fi
+          echo "role=$ROLE" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials (OIDC, no static keys)
+        if: steps.acct.outputs.role != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.acct.outputs.role }}
+          aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Generate Terraform from text input
+        run: |
+          if [ -f input.txt ]; then python3 scripts/terra_diagram.py generate input.txt terraform/generated.tf; fi
+
+      - name: Init / validate
+        working-directory: terraform
+        run: |
+          terraform init -input=false
+          terraform fmt -check
+          terraform validate
+
+      - name: Security scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform
+          framework: terraform
+
+      - name: Plan (mock when no role configured)
+        working-directory: terraform
+        env:
+          ROLE: ${{ steps.acct.outputs.role }}
+        run: |
+          MOCK=false; [ -z "$ROLE" ] && MOCK=true
+          terraform plan -input=false -var "mock=$MOCK" -out=tfplan
+          terraform show -json tfplan > ../plan.json
+
+      - name: Diagram
+        run: |
+          mkdir -p docs
+          python3 scripts/terra_diagram.py diagram plan.json docs/diagram.md
+          cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: |
+            plan.json
+            docs/diagram.md

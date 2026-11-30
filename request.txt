@@ -1,0 +1,1 @@
+Create a Chef HA architecture on AWS: a private VPC across 3 availability zones, an internal network load balancer in front of 3 Chef Infra Server frontends, and a 3-node Chef backend cluster (PostgreSQL, Elasticsearch, etcd), with VPC flow logs and encrypted instances.
