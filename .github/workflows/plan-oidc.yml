@@ -1,0 +1,69 @@
+name: plan-oidc
+
+# MODE 3: AUTHENTICATED. Manual only; the GitHub Environment holds the required reviewers.
+# Plan only: this repository never runs terraform apply.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Approved environment (accounts/registry.json)
+        type: choice
+        options: [dev, test, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    environment: aws-${{ inputs.profile }}
+    # Only the trusted default/develop branches may obtain AWS credentials.
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve role and region from registry
+        id: acct
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          echo "role=$(jq -er --arg p "$PROFILE" '.[$p].plan_role_arn' accounts/registry.json)" >> "$GITHUB_OUTPUT"
+          echo "region=$(jq -er --arg p "$PROFILE" '.[$p].region' accounts/registry.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.acct.outputs.role }}
+          aws-region: ${{ steps.acct.outputs.region }}
+          audience: sts.amazonaws.com
+
+      - name: Verify identity
+        run: aws sts get-caller-identity --query Arn --output text
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Init / validate / plan
+        working-directory: terraform
+        run: |
+          if [ -f ../input.txt ]; then python ../scripts/terra_diagram.py generate ../input.txt generated.tf; fi
+          terraform init -input=false
+          terraform validate
+          terraform plan -input=false -var "aws_region=${{ steps.acct.outputs.region }}" -out=tfplan
+          terraform show -json tfplan > ../plan.json
+
+      - name: Diagram
+        run: |
+          mkdir -p docs
+          python scripts/terra_diagram.py diagram plan.json docs/diagram.md
+          cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ inputs.profile }}
+          path: docs/diagram.md
+          retention-days: 7

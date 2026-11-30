@@ -1,0 +1,23 @@
+name: mock-test
+
+# MODE 2: MOCK. terraform test + mock_provider, no AWS account or credentials.
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9"
+      - working-directory: terraform
+        run: |
+          terraform init -backend=false -input=false
+          terraform test
