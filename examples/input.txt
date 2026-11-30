@@ -1,0 +1,4 @@
+# one resource per line: <type> <name> [key=value ...]
+vpc main cidr=10.0.0.0/16
+subnet private_a vpc=main cidr=10.0.1.0/24
+bucket assets
