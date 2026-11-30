@@ -5,6 +5,29 @@ import re
 import sys
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+ADDRESS_PART_RE = re.compile(r'[^.\[\]]+(?:\[(?:"(?:\\.|[^"\\])*"|\d+)\])?')
+
+
+def address_parts(address):
+    return ADDRESS_PART_RE.findall(address)
+
+
+def address_matches(pattern, actual):
+    if len(pattern) != len(actual):
+        return False
+    return all(p == a if "[" in p else p == a.split("[", 1)[0]
+               for p, a in zip(pattern, actual))
+
+
+def references(value):
+    if isinstance(value, dict):
+        yield from value.get("references", [])
+        for key, child in value.items():
+            if key != "references":
+                yield from references(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from references(child)
 
 
 def parse_text(text):
@@ -87,14 +110,67 @@ def mermaid(plan):
         act = "/".join(icon.get(a, a) for a in rc["change"]["actions"])
         lines.append(f'  n{i}["{rc["type"]}<br/>{rc["name"]} [{act}]"]')
     edges = []
-    for r in plan.get("configuration", {}).get("root_module", {}).get("resources", []):
-        for ex in r.get("expressions", {}).values():
-            if isinstance(ex, dict):
-                for ref in ex.get("references", []):
-                    base = ".".join(ref.split(".")[:2])
-                    edge = f"  {ids.get(r['address'])} --> {ids.get(base)}"
-                    if base in ids and base != r["address"] and edge not in edges:
-                        edges.append(edge)
+    root = plan.get("configuration", {}).get("root_module", {})
+    instances = [(address_parts(address), node) for address, node in ids.items()]
+
+    def resolve(module, scope, ref, seen):
+        parts = address_parts(ref)
+        if not parts:
+            return
+        key = (tuple(scope), tuple(parts))
+        if key in seen:
+            return
+        seen = seen | {key}
+        if parts[0] == "var" and len(parts) > 1 and scope:
+            parent = root
+            for name in scope[1:-2:2]:
+                parent = parent.get("module_calls", {}).get(name.split("[", 1)[0], {}).get("module", {})
+            call = parent.get("module_calls", {}).get(scope[-1].split("[", 1)[0], {})
+            for parent_ref in references(call.get("expressions", {}).get(parts[1], {})):
+                yield from resolve(parent, scope[:-2], parent_ref, seen)
+            return
+        while len(parts) >= 2 and parts[0] == "module":
+            name = parts[1]
+            call = module.get("module_calls", {}).get(name.split("[", 1)[0], {})
+            if not call:
+                return
+            module = call.get("module", {})
+            scope = scope + ["module", name]
+            parts = parts[2:]
+            if not parts:
+                for actual, node in instances:
+                    if address_matches(scope, actual[:len(scope)]):
+                        yield node
+                return
+            if parts[0] in module.get("outputs", {}):
+                for output_ref in references(module["outputs"][parts[0]]):
+                    yield from resolve(module, scope, output_ref, seen)
+                return
+        size = 3 if parts[0] == "data" else 2
+        if len(parts) < size or parts[0] in ("var", "local", "path", "terraform", "count", "each"):
+            return
+        pattern = scope + parts[:size]
+        for actual, node in instances:
+            if address_matches(pattern, actual):
+                yield node
+
+    def visit(module, scope):
+        for resource in module.get("resources", []):
+            pattern = scope + address_parts(resource["address"])
+            for actual, source in instances:
+                if not address_matches(pattern, actual):
+                    continue
+                concrete_scope = actual[:len(scope)]
+                refs = list(references(resource.get("expressions", {}))) + resource.get("depends_on", [])
+                for ref in refs:
+                    for target in resolve(module, concrete_scope, ref, set()):
+                        edge = f"  {source} --> {target}"
+                        if source != target and edge not in edges:
+                            edges.append(edge)
+        for name, call in module.get("module_calls", {}).items():
+            visit(call.get("module", {}), scope + ["module", name])
+
+    visit(root, [])
     return "# Terraform plan diagram\n\n```mermaid\n" + "\n".join(lines + edges) + "\n```\n"
 
 
