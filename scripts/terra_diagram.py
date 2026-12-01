@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 """Text -> Terraform generator and Terraform plan JSON -> Mermaid diagram."""
+import html
+import ipaddress
 import json
 import re
 import sys
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+RETENTION_DAYS = {1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400,
+                  545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653}
+ATTRIBUTES = {
+    "vpc": {"cidr"}, "subnet": {"cidr", "vpc"}, "bucket": set(),
+    "security_group": {"vpc"}, "log_group": {"retention"},
+}
 ADDRESS_PART_RE = re.compile(r'[^.\[\]]+(?:\[(?:"(?:\\.|[^"\\])*"|\d+)\])?')
 
 
@@ -37,16 +45,41 @@ def parse_text(text):
         if not line:
             continue
         parts = line.split()
-        if len(parts) < 2 or not NAME_RE.match(parts[1]):
+        if len(parts) < 2 or not NAME_RE.fullmatch(parts[1]):
             raise ValueError(f"line {n}: expected '<type> <name> [k=v ...]'")
-        attrs = dict(p.split("=", 1) for p in parts[2:] if "=" in p)
+        attrs = {}
+        for part in parts[2:]:
+            if "=" not in part:
+                raise ValueError(f"line {n}: expected key=value, got {part!r}")
+            key, value = part.split("=", 1)
+            if not key or not value or key in attrs:
+                raise ValueError(f"line {n}: empty or duplicate attribute")
+            attrs[key] = value
         items.append((parts[0].lower(), parts[1], attrs))
     return items
 
 
 def render_tf(items):
     out = []
+    seen = set()
     for kind, name, a in items:
+        if kind not in ATTRIBUTES:
+            raise ValueError(f"unsupported type: {kind}")
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+            raise ValueError(f"{kind}: invalid name")
+        if not isinstance(a, dict) or set(a) - ATTRIBUTES[kind] or not all(
+                isinstance(key, str) and isinstance(value, str) for key, value in a.items()):
+            raise ValueError(f"{kind} {name}: invalid or unsupported attributes")
+        if (kind, name) in seen:
+            raise ValueError(f"duplicate {kind}: {name}")
+        seen.add((kind, name))
+        if "cidr" in a:
+            try:
+                ipaddress.IPv4Network(a["cidr"])
+            except ValueError as exc:
+                raise ValueError(f"{kind} {name}: invalid IPv4 CIDR") from exc
+        if kind in ("subnet", "security_group") and not NAME_RE.fullmatch(a.get("vpc", "")):
+            raise ValueError(f"{kind} {name}: missing or invalid vpc=<name>")
         if kind == "vpc":
             out.append(f'''resource "aws_vpc" "{name}" {{
   cidr_block           = "{a.get("cidr", "10.0.0.0/16")}"
@@ -59,8 +92,6 @@ resource "aws_default_security_group" "{name}" {{
 }}
 ''')
         elif kind == "subnet":
-            if "vpc" not in a:
-                raise ValueError(f"subnet {name}: missing vpc=<name>")
             out.append(f'''resource "aws_subnet" "{name}" {{
   vpc_id                  = aws_vpc.{a["vpc"]}.id
   cidr_block              = "{a.get("cidr", "10.0.1.0/24")}"
@@ -96,19 +127,28 @@ resource "aws_s3_bucket_versioning" "{name}" {{
   }}
 }}
 ''')
+        elif kind == "security_group":
+            out.append(f'''resource "aws_security_group" "{name}" {{
+  name        = "{name}"
+  description = "Managed security group; rules configured separately"
+  vpc_id      = aws_vpc.{a["vpc"]}.id
+}}
+''')
+        elif kind == "log_group":
+            retention = a.get("retention", "")
+            if not retention.isascii() or not retention.isdigit() or int(retention) not in RETENTION_DAYS:
+                raise ValueError(f"log_group {name}: retention must be an AWS-supported number of days")
+            out.append(f'''resource "aws_cloudwatch_log_group" "{name}" {{
+  name              = "/terra-diagram/{name}"
+  retention_in_days = {int(retention)}
+}}
+''')
         else:
             raise ValueError(f"unsupported type: {kind}")
     return "\n".join(out)
 
 
-def mermaid(plan):
-    icon = {"create": "+", "update": "~", "delete": "-", "no-op": "="}
-    lines = ["graph LR"]
-    ids = {}
-    for i, rc in enumerate(plan.get("resource_changes", [])):
-        ids[rc["address"]] = f"n{i}"
-        act = "/".join(icon.get(a, a) for a in rc["change"]["actions"])
-        lines.append(f'  n{i}["{rc["type"]}<br/>{rc["name"]} [{act}]"]')
+def reference_edges(plan, ids):
     edges = []
     root = plan.get("configuration", {}).get("root_module", {})
     instances = [(address_parts(address), node) for address, node in ids.items()]
@@ -164,14 +204,32 @@ def mermaid(plan):
                 refs = list(references(resource.get("expressions", {}))) + resource.get("depends_on", [])
                 for ref in refs:
                     for target in resolve(module, concrete_scope, ref, set()):
-                        edge = f"  {source} --> {target}"
+                        edge = (source, target)
                         if source != target and edge not in edges:
                             edges.append(edge)
         for name, call in module.get("module_calls", {}).items():
             visit(call.get("module", {}), scope + ["module", name])
 
     visit(root, [])
-    return "# Terraform plan diagram\n\n```mermaid\n" + "\n".join(lines + edges) + "\n```\n"
+    return edges
+
+
+def mermaid(plan):
+    icon = {"create": "+", "update": "~", "delete": "-", "no-op": "="}
+    lines = ["graph LR"]
+    ids = {}
+    for i, rc in enumerate(plan.get("resource_changes", [])):
+        ids[rc["address"]] = f"n{i}"
+        act = "/".join(icon.get(a, a) for a in rc["change"]["actions"])
+        name = rc["name"]
+        if rc.get("instance_mode") in ("count", "for_each"):
+            name += f" ({rc['instance_mode']}: unresolved)"
+        typ, name, act = (html.escape(value, quote=True) for value in (rc["type"], name, act))
+        lines.append(f'  n{i}["{typ}<br/>{name} [{act}]"]')
+    edges = [f"  {source} --> {target}" for source, target in reference_edges(plan, ids)]
+    title = ("# Offline Terraform source inventory (not a plan)"
+             if plan.get("inventory_kind") else "# Terraform plan diagram")
+    return title + "\n\n```mermaid\n" + "\n".join(lines + edges) + "\n```\n"
 
 
 def main(argv):

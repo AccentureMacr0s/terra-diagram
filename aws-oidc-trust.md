@@ -24,7 +24,7 @@
 3. Replace all placeholder IDs and ARNs in `accounts/registry.json` with verified
    account profiles. The workflow rejects example IDs, mismatched account IDs and
    roles other than `GitHubTerraformPlanRole`; STS also checks the returned account.
-4. Protect `master`, restrict who may dispatch workflows and manage repository
+4. Protect `master` with a ruleset requiring reviewed PRs and restrict who may dispatch workflows and manage repository
    settings, and restrict repository/Actions artifact access. Artifact access follows
    repository Actions permissions; retention is one day, not per-artifact ACLs.
 5. Keep any apply role separate with a separately controlled trust policy and permissions;
@@ -37,3 +37,8 @@ master-only deployment rules and required reviewers on that environment. Branch
 protection and restricted dispatch are required. The prod profile is disabled until
 a separately configured environment-scoped role, protected environment and approval
 policy are in place; this workflow is not production-ready.
+
+The workflow fails closed when GitHub reports that `master` has no branch rules.
+That check does not verify the strength of the rules or protect against an attacker
+modifying a weakly protected workflow; configure and audit the rules and deployed IAM
+trust independently. The repository's IAM policy is documentation, not enforcement.

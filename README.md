@@ -2,13 +2,14 @@
 
 ![Conceptual AWS architecture overview](docs/overview.png)
 
-Turn a plain-text architecture request into Terraform, validate and scan it, and render the result as diagrams
-that are visible directly on GitHub (no artifact zip to download).
+Use the interactive Copilot Architect to interpret a request and author Terraform,
+then validate it and render diagrams. CI validates committed files; it does not invoke AI.
+The separate deterministic DSL generator supports only the resource types listed below.
 
 The [editable overview](docs/overview.drawio) is a **conceptual offline approximation**
 of Terraform source, not a saved plan or deployed infrastructure. It shows Windows
 Remote Desktop Services, not Amazon RDS databases. Dashed connections require manual
-configuration; the external AD and SQL database are not provisioned.
+verification; the external AD and SQL database are not provisioned.
 
 ## Windows RDS example
 
@@ -41,7 +42,8 @@ separately if alerts are required.
 
 ## Architecture
 
-The following Mermaid graph shows static Terraform references, not resource changes.
+The following Mermaid graph shows approximate static Terraform references, not resource
+changes. `count` and `for_each` instance counts are unresolved in a source inventory.
 
 <!-- BEGIN_DIAGRAM -->
 ```mermaid
@@ -49,12 +51,12 @@ graph LR
   n0["aws_iam_role<br/>node"]
   n1["aws_iam_role_policy_attachment<br/>ssm"]
   n2["aws_iam_instance_profile<br/>node"]
-  n3["aws_instance<br/>gateway"]
-  n4["aws_instance<br/>broker"]
-  n5["aws_instance<br/>session_host"]
+  n3["aws_instance<br/>gateway (count: unresolved)"]
+  n4["aws_instance<br/>broker (count: unresolved)"]
+  n5["aws_instance<br/>session_host (count: unresolved)"]
   n6["aws_lb<br/>gateway"]
   n7["aws_lb_target_group<br/>gateway"]
-  n8["aws_lb_target_group_attachment<br/>gateway"]
+  n8["aws_lb_target_group_attachment<br/>gateway (count: unresolved)"]
   n9["aws_lb_listener<br/>gateway"]
   n10["aws_cloudwatch_metric_alarm<br/>gateway_unhealthy"]
   n11["aws_vpc<br/>this"]
@@ -62,21 +64,21 @@ graph LR
   n13["aws_vpc_dhcp_options<br/>ad"]
   n14["aws_vpc_dhcp_options_association<br/>ad"]
   n15["aws_internet_gateway<br/>this"]
-  n16["aws_subnet<br/>public"]
-  n17["aws_subnet<br/>private"]
+  n16["aws_subnet<br/>public (count: unresolved)"]
+  n17["aws_subnet<br/>private (count: unresolved)"]
   n18["aws_route_table<br/>public"]
   n19["aws_route<br/>public_internet"]
-  n20["aws_route_table_association<br/>public"]
-  n21["aws_eip<br/>nat"]
-  n22["aws_nat_gateway<br/>this"]
-  n23["aws_route_table<br/>private"]
-  n24["aws_route<br/>private_internet"]
-  n25["aws_route_table_association<br/>private"]
+  n20["aws_route_table_association<br/>public (count: unresolved)"]
+  n21["aws_eip<br/>nat (count: unresolved)"]
+  n22["aws_nat_gateway<br/>this (count: unresolved)"]
+  n23["aws_route_table<br/>private (count: unresolved)"]
+  n24["aws_route<br/>private_internet (count: unresolved)"]
+  n25["aws_route_table_association<br/>private (count: unresolved)"]
   n26["aws_vpn_gateway<br/>this"]
   n27["aws_customer_gateway<br/>this"]
   n28["aws_vpn_connection<br/>ad"]
   n29["aws_vpn_connection_route<br/>ad"]
-  n30["aws_route<br/>private_ad"]
+  n30["aws_route<br/>private_ad (count: unresolved)"]
   n31["aws_cloudwatch_log_group<br/>flow"]
   n32["aws_iam_role<br/>flow"]
   n33["aws_iam_role_policy<br/>flow"]
@@ -160,7 +162,8 @@ graph LR
 [Open the editable draw.io version](docs/architecture.drawio)
 <!-- END_DIAGRAM -->
 
-The draw.io file uses the official AWS (aws4) icon library with Cloud > Account > Region > VPC groups.
+The generic draw.io file uses AWS (aws4) icons with Cloud > Account > Region groups;
+grouping does not assert VPC containment or physical connectivity.
 
 ## Terraform module docs
 
@@ -314,6 +317,24 @@ Plan files, JSON and diagrams derived from them may contain secrets: never commi
 upload them. Repository comparison is static and unauthenticated;
 it never executes downloaded code. See [architecture details](docs/ARCHITECTURE.md).
 
+### Deterministic DSL (not AI)
+
+`python scripts/terra_diagram.py generate examples/input.txt out.tf` accepts one
+declaration per line, with lowercase names and the following types:
+
+| Type | Attributes | Terraform generated |
+|---|---|---|
+| `vpc` | `cidr` optional | VPC and default security group |
+| `subnet` | `vpc` required, `cidr` optional | Private subnet referencing the named VPC |
+| `bucket` | none | S3 bucket, access block, encryption and versioning |
+| `security_group` | `vpc` required | Security group with no rules referencing the named VPC |
+| `log_group` | `retention` required | CloudWatch log group with specified retention days |
+
+`vpc` and `subnet` retain their existing defaults when `cidr` is omitted. VPC names
+in references must exist in the surrounding Terraform configuration. Values, duplicate
+attributes and unknown types are validated; unsupported natural-language descriptions
+are not interpreted. The JSON-model generator is a separate, smaller legacy subset.
+
 See [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 For Linux x86_64, install Terraform >= 1.7, Python with `venv`, `curl`, `tar`,
@@ -332,12 +353,11 @@ pre-commit run -a
 The draw.io Electron binary also needs its system libraries; install missing libraries
 reported by `ldd "$DRAWIO"` using your OS package manager. On other platforms install
 terraform-docs 0.19.0 and draw.io Desktop 32.7.4 manually and set `DRAWIO` if its
-executable is not on `PATH`. The docs workflow
-uses the source-based mock inventory; it does not create, upload, or delete tfplan
+executable is not on `PATH`. The read-only docs workflow
+uses the source-based inventory; it does not create, upload, or delete tfplan
 artifacts. terraform-docs reads configuration directly and needs no Terraform init.
-For same-repository PRs, the workflow commits refreshed docs to the PR branch. A commit
-made with `GITHUB_TOKEN` does not trigger other workflows; rerun the PR checks for that
-commit as needed. Fork PRs must commit their own generated files.
+All PR authors must regenerate and commit documentation themselves; CI checks for a
+clean generated diff and never pushes PR-generated code.
 
 1. Edit `request.txt`, then interactively ask the Terraform Architect custom agent to
    interpret it, inspect existing infrastructure, and propose the change and its risks.
@@ -354,7 +374,9 @@ commit as needed. Fork PRs must commit their own generated files.
    [OIDC setup](aws-oidc-trust.md) for access and approval limitations; prod is disabled.
 
 Model diagrams are proposals; source inventories are approximations, not plans or proof
-of deployed state. Mock tests require Terraform >= 1.7. Setting `mock=true` alone does
+of deployed state. Real plan diagrams show configuration references, not verified
+runtime network topology; state-only diagrams and full HCL evaluation are not supported.
+Mock tests require Terraform >= 1.7. Setting `mock=true` alone does
 not prevent AWS calls. `accounts/registry.json` contains example IDs, not real accounts.
 
 Authenticated CI plans require repository/environment variables `RDS_AVAILABILITY_ZONES`

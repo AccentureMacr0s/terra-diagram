@@ -8,6 +8,8 @@ import json
 import re
 import sys
 
+import terra_diagram
+
 # terraform type -> (diagrams module, class)
 ICONS = {
     "aws_vpc": ("network", "VPC"),
@@ -37,18 +39,26 @@ ICONS = {
 
 
 def _strip(addr):
-    return re.sub(r"\[[^\]]*\]", "", addr)
+    return re.sub(r'\[(?:"(?:\\.|[^"\\])*"|[0-9]+)\]$', "", addr)
 
 
 def build_graph(plan, include_all=False):
     nodes = {}
+    addresses = {}
     for rc in plan.get("resource_changes", []):
         if not include_all and rc["type"] not in ICONS:
             continue
         address = rc["address"] if include_all else _strip(rc["address"])
-        n = nodes.setdefault(address, {"type": rc["type"], "name": rc["name"], "count": 0})
+        addresses[rc["address"]] = address
+        n = nodes.setdefault(address, {"type": rc["type"], "name": rc["name"], "count": 0,
+                                       "instance_mode": rc.get("instance_mode")})
         n["count"] += 1
     edges = set()
+    if not include_all:
+        for source, target in terra_diagram.reference_edges(plan, addresses):
+            if source != target:
+                edges.add((target, source))
+        return nodes, sorted(edges)
     for r in plan.get("configuration", {}).get("root_module", {}).get("resources", []):
         for ex in r.get("expressions", {}).values():
             for e in ex if isinstance(ex, list) else [ex]:
@@ -72,7 +82,8 @@ def draw(plan, out):
             objs = {}
             for addr, n in nodes.items():
                 mod, cls = ICONS[n["type"]]
-                label = n["name"] + (f" x{n['count']}" if n["count"] > 1 else "")
+                label = n["name"] + (f" ({n['instance_mode']}: unresolved)" if n["instance_mode"] else
+                                     f" x{n['count']}" if n["count"] > 1 else "")
                 objs[addr] = getattr(importlib.import_module(f"diagrams.aws.{mod}"), cls)(label)
         for src, dst in edges:
             objs[src] >> objs[dst]
