@@ -23,30 +23,30 @@
             "type": "object",
             "description": "Nested strings, numbers, booleans, arrays and objects. An object containing only $ref is a reference to another model resource.",
             "additionalProperties": {"$ref": "#/$defs/value"}
-          },
-          "$defs": {
-            "value": {
-              "anyOf": [
-                {"type": "string"},
-                {"type": "number"},
-                {"type": "boolean"},
-                {"type": "array", "items": {"$ref": "#/$defs/value"}},
-                {
-                  "type": "object",
-                  "required": ["$ref"],
-                  "properties": {"$ref": {"type": "string"}},
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "propertyNames": {"not": {"const": "$ref"}},
-                  "additionalProperties": {"$ref": "#/$defs/value"}
-                }
-              ]
-            }
           }
         }
       }
+    }
+  },
+  "$defs": {
+    "value": {
+      "anyOf": [
+        {"type": "string"},
+        {"type": "number"},
+        {"type": "boolean"},
+        {"type": "array", "items": {"$ref": "#/$defs/value"}},
+        {
+          "type": "object",
+          "required": ["$ref"],
+          "properties": {"$ref": {"type": "string"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "propertyNames": {"not": {"const": "$ref"}},
+          "additionalProperties": {"$ref": "#/$defs/value"}
+        }
+      ]
     }
   }
 }

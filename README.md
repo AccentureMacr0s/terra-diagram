@@ -2,8 +2,11 @@
 
 ![Conceptual AWS architecture overview](docs/overview.png)
 
-Use the interactive Copilot Architect to interpret a request and author Terraform,
-then validate it and render diagrams. CI validates committed files; it does not invoke AI.
+Use `request.txt` as the canonical input to the interactive Copilot Architect. The
+documented workflow is request.txt -> Architect -> proposed architecture model ->
+Terraform HCL -> validation -> diagrams. A model is not full Terraform generation.
+CI validates the HCL committed by Copilot; it does not invoke the interactive agent or
+generate HCL.
 The separate deterministic DSL generator supports only the resource types listed below.
 
 The [editable overview](docs/overview.drawio) is a **conceptual offline approximation**

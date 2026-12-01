@@ -24,6 +24,27 @@ containment. Its edges are configuration references, not verified connections.
 `scripts/overview_diagram.py` is a Windows RDS-specific example: fixed positions,
 ports, AD/DNS, SQL and some conceptual relationships are not derived from HCL.
 
+### Interactive authoring and CI workflow
+
+Use `request.txt` as the single canonical architecture request. In a Copilot client
+that supports repository custom agents, follow this sequence:
+
+1. Read `request.txt`, existing Terraform, repository instructions and relevant models.
+2. Ask the Terraform Architect to produce/update a proposed architecture model when
+   useful, then validate it with `python scripts/factory.py validate MODEL`.
+3. Have the Architect author the required Terraform HCL. A JSON model is a proposal
+   and diagram input; model validation or generation does not generate complete,
+   production-ready Terraform.
+4. Validate the committed HCL with Terraform formatting, initialization without a
+   backend, validation, mock-provider tests and the configured static checks.
+5. Render diagrams from the model or validated source inventory, labeling each as an
+   approximation. Only a sanitized aggregate may be produced from a real plan.
+
+GitHub Actions validate the HCL checked into the branch; they do not invoke the
+interactive Copilot Architect or generate infrastructure from a request. The old
+`scripts/agent.py` LLM path is a manually invoked legacy utility and is not used by CI;
+there is no `input.txt` generation path in the documented workflow.
+
 Public-repository comparison downloads immutable GitHub source archives without executing
 Terraform, providers, hooks, modules, or external programs. It compares static module
 sources and resource types and suggests reviewing unpinned registry modules. It neither
