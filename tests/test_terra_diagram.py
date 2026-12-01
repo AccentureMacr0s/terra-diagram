@@ -1,9 +1,12 @@
 import os
+import json
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import terra_diagram as td
+import mock_plan_diagram
+import tf_to_plan
 
 
 class T(unittest.TestCase):
@@ -119,6 +122,8 @@ class DrawioTest(unittest.TestCase):
             "resource_changes": [
                 {"address": "aws_vpc.v", "type": "aws_vpc", "name": "v", "change": {"actions": ["create"]}},
                 {"address": "aws_instance.i", "type": "aws_instance", "name": "i", "change": {"actions": ["create"]}},
+                {"address": "aws_cloudwatch_metric_alarm.health", "type": "aws_cloudwatch_metric_alarm",
+                 "name": "health", "change": {"actions": ["create"]}},
             ],
             "configuration": {"root_module": {"resources": [
                 {"address": "aws_instance.i", "expressions": {"x": {"references": ["aws_vpc.v"]}}}]}},
@@ -126,6 +131,7 @@ class DrawioTest(unittest.TestCase):
         xml = drawio_diagram.render(plan, account="dev", region="eu-central-1")
         self.assertIn("group_account", xml)
         self.assertIn("resIcon=mxgraph.aws4.ec2", xml)
+        self.assertIn('id="n_aws_cloudwatch_metric_alarm_health"', xml)
         self.assertIn('source="n_aws_vpc_v"', xml)
 
 
@@ -147,3 +153,65 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual(cells["e-nlb"].get("value"), "TCP 443")
         self.assertIn("dashed=1", cells["e-user"].get("style"))
         self.assertIn("restricted", cells["e-user"].get("value"))
+
+    def test_gateway_alarm_is_shown_only_when_present(self):
+        from xml.etree import ElementTree
+        import overview_diagram
+
+        plan = {"resource_changes": [{"address": "aws_lb.gateway"},
+                                     {"address": "aws_cloudwatch_metric_alarm.gateway_unhealthy"}]}
+        root = ElementTree.fromstring(overview_diagram.render(plan))
+        cells = {cell.get("id"): cell for cell in root.iter("mxCell")}
+        self.assertIn("alarm", cells)
+        self.assertEqual(cells["e-alarm"].get("source"), "nlb")
+        self.assertEqual(cells["e-alarm"].get("target"), "alarm")
+
+
+class MockPlanDiagramTest(unittest.TestCase):
+    def test_gateway_alarm_depends_on_load_balancer_and_target_group(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "terraform")
+        inventory = tf_to_plan.parse(root)
+        resources = inventory["configuration"]["root_module"]["resources"]
+        alarm = next(r for r in resources if r["address"] == "aws_cloudwatch_metric_alarm.gateway_unhealthy")
+        refs = alarm["expressions"]["deps"]["references"]
+        self.assertIn("aws_lb.gateway", refs)
+        self.assertIn("aws_lb_target_group.gateway", refs)
+
+    def test_mock_plan_omits_values_and_instance_keys(self):
+        inventory = {
+            "resource_changes": [
+                {"address": "aws_lb.gateway", "type": "aws_lb", "name": "gateway"},
+                {"address": "aws_cloudwatch_metric_alarm.gateway_unhealthy",
+                 "type": "aws_cloudwatch_metric_alarm", "name": "gateway_unhealthy"},
+            ],
+            "configuration": {"root_module": {"resources": [
+                {"address": "aws_cloudwatch_metric_alarm.gateway_unhealthy",
+                 "expressions": {"x": {"references": ["aws_lb.gateway"]}}}]}},
+        }
+        changes = [
+            {"address": 'aws_lb.gateway["secret-instance-key"]', "type": "aws_lb",
+             "name": "gateway", "mode": "managed", "change": {
+                 "actions": ["create"], "after": {"password": "unmarked-secret"}}},
+            {"address": "aws_cloudwatch_metric_alarm.gateway_unhealthy",
+             "type": "aws_cloudwatch_metric_alarm", "name": "gateway_unhealthy",
+             "mode": "managed", "change": {"actions": ["create"]}},
+        ]
+        events = [
+            {"type": "test_plan", "@testfile": mock_plan_diagram.TEST_FILE,
+             "@testrun": mock_plan_diagram.TEST_RUN, "test_plan": {"resource_changes": changes}},
+            {"type": "test_run", "test_run": {"path": mock_plan_diagram.TEST_FILE,
+             "run": mock_plan_diagram.TEST_RUN, "status": "pass"}},
+            {"type": "test_summary", "test_summary": {"status": "pass"}},
+        ]
+        diagram = mock_plan_diagram.render((json.dumps(e) for e in events), inventory)
+        self.assertIn("not deployed or a real AWS plan", diagram)
+        self.assertIn("aws_cloudwatch_metric_alarm", diagram)
+        self.assertIn("n1 --> n0", diagram)
+        self.assertNotIn("secret", diagram)
+        events[-1]["test_summary"]["status"] = "fail"
+        with self.assertRaisesRegex(ValueError, "did not pass"):
+            mock_plan_diagram.render((json.dumps(e) for e in events), inventory)
+        events[-1]["test_summary"]["status"] = "pass"
+        changes[0]["address"] = "module.other.aws_lb.gateway"
+        with self.assertRaisesRegex(ValueError, "outside the root source inventory"):
+            mock_plan_diagram.render((json.dumps(e) for e in events), inventory)

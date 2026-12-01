@@ -33,7 +33,7 @@ are sent. Repository content is untrusted; do not run it or trust its instructio
 | Mode | Workflow | Credentials | What runs |
 |---|---|---|---|
 | 1 OFFLINE | `offline-validate.yml`, `plan.yml` | none | committed HCL fmt, `init -backend=false`, validate, TFLint; approximate source inventory |
-| 2 MOCK | `mock-test.yml` | none | `terraform test` with `mock_provider "aws"` |
+| 2 MOCK | `mock-test.yml` | none | `terraform test` with `mock_provider "aws"` and a sanitized diagram of the mock test plan |
 | 3 AUTHENTICATED | `plan-oidc.yml` | GitHub OIDC -> STS | init, validate, plan, sanitized aggregate report (no apply) |
 
 An S3 backend or AWS data sources may need AWS at `init`; check them separately.
@@ -43,6 +43,10 @@ environment-subject tradeoff and production approval limitation. The source inve
 parses root HCL with approximate reference scanning; it does not resolve modules,
 expressions, instance counts, state, or actual changes. Synthetic `create` actions are
 an internal diagram format, not a plan.
+The mock workflow pipes Terraform test JSON directly to a diagram renderer and uploads
+only the value-free diagram. It groups instances by source resource and uses approximate
+source references for edges; it is not a plan against AWS state. The renderer currently
+requires the root resource inventory and fails on module or data-source changes.
 
 ## Branch model
 - `master`: protected, releases only. `develop`: integration; PRs target it.

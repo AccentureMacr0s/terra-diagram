@@ -30,6 +30,7 @@ ICONS = {
     "aws_kms_key": ("security", "KMS"),
     "aws_security_group": ("network", "Nacl"),
     "aws_cloudwatch_log_group": ("management", "Cloudwatch"),
+    "aws_cloudwatch_metric_alarm": ("management", "Cloudwatch"),
     "aws_sns_topic": ("integration", "SNS"),
     "aws_sqs_queue": ("integration", "SQS"),
 }
