@@ -9,3 +9,5 @@ output:
 sort:
   enabled: true
   by: name
+settings:
+  lockfile: false

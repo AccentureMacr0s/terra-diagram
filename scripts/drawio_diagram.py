@@ -3,8 +3,9 @@
 
 usage: drawio_diagram.py plan.json OUT.drawio [--account NAME_OR_ID] [--region REGION]
 
-Layout: AWS Cloud group > Account group > Region group > VPC group > resources.
-Edges are orthogonal AWS-style arrows. Resources with count > 1 are labelled "name xN".
+Layout: AWS Cloud > Account > Region > resources, without inferred VPC containment.
+Edges represent configuration references, not verified network connections.
+Resources with count > 1 are labelled "name xN".
 No third-party dependencies; open the result at https://app.diagrams.net.
 """
 import json
@@ -73,7 +74,6 @@ def render(plan, account="", region="", include_all=False):
         ("cloud", "AWS Cloud", 20),
         ("account", f"AWS account: {account}" if account else "AWS account", 20),
         ("region", f"Region: {region}" if region else "Region", 20),
-        ("vpc", "VPC", 20),
     ]
     cells = []
     ids = {}
@@ -97,7 +97,8 @@ def render(plan, account="", region="", include_all=False):
         n = nodes[addr]
         icon, fam = SHAPES.get(n["type"], ("general", "mgmt"))
         grad, fill = COLORS[fam]
-        label = n["name"] + (f" x{n['count']}" if n["count"] > 1 else "")
+        label = n["name"] + (f" ({n['instance_mode']}: unresolved)" if n["instance_mode"] else
+                             f" x{n['count']}" if n["count"] > 1 else "")
         cell(
             node_ids[addr], label, ICON % (grad, fill, icon), parent,
             PAD + (i % COLS) * CELL_W + 25, PAD + (i // COLS) * CELL_H + 10, 60, 60,
@@ -108,8 +109,11 @@ def render(plan, account="", region="", include_all=False):
             f'source={quoteattr(node_ids[src])} target={quoteattr(node_ids[dst])} edge="1">'
             '<mxGeometry relative="1" as="geometry"/></mxCell>'
         )
+    title = ("Desired model (not a plan)" if include_all else
+             "Offline source inventory (not a plan)" if plan.get("inventory_kind") else
+             "Terraform plan configuration references")
     return (
-        '<mxfile host="app.diagrams.net"><diagram name="AWS architecture" id="terra">'
+        f'<mxfile host="app.diagrams.net"><diagram name={quoteattr(title)} id="terra">'
         '<mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1600" pageHeight="1200"><root>'
         '<mxCell id="0"/><mxCell id="1" parent="0"/>' + "".join(cells) + "</root></mxGraphModel></diagram></mxfile>\n"
     )

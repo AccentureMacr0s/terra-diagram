@@ -19,8 +19,10 @@ state, or generate arbitrary Terraform; Copilot must inspect and update HCL. See
 [the schema](architecture-model.schema.json) and [example](../examples/architecture.json).
 The validator also checks unique addresses, missing dependencies and cycles. A model
 diagram is conceptual and does not demonstrate a deployed architecture.
-The model draw.io renderer groups all nodes inside a VPC for layout, including
-non-VPC services; group placement should not be interpreted as physical topology.
+The generic draw.io renderer uses Cloud/Account/Region layout, not inferred VPC
+containment. Its edges are configuration references, not verified connections.
+`scripts/overview_diagram.py` is a Windows RDS-specific example: fixed positions,
+ports, AD/DNS, SQL and some conceptual relationships are not derived from HCL.
 
 Public-repository comparison downloads immutable GitHub source archives without executing
 Terraform, providers, hooks, modules, or external programs. It compares static module
@@ -40,16 +42,20 @@ An S3 backend or AWS data sources may need AWS at `init`; check them separately.
 Untrusted third-party Terraform is never executed with real credentials. `plan-oidc.yml`
 runs only via manual dispatch on `master`; see the OIDC trust documentation for the
 environment-subject tradeoff and production approval limitation. The source inventory
-parses root HCL with approximate reference scanning; it does not resolve modules,
-expressions, instance counts, state, or actual changes. Synthetic `create` actions are
-an internal diagram format, not a plan.
+parses root `.tf` HCL syntax trees and extracts direct traversals, but does not evaluate
+locals, modules, expressions, instance counts, state, or actual changes. It rejects
+`.tf.json` and lists unresolved module calls. `count` and `for_each` are labelled
+unresolved; synthetic `create` actions are an internal diagram format, not a plan.
+For actual resource instances and configuration references use Terraform plan JSON.
+Neither plan references nor state alone prove network topology; Terraform state-only
+graph rendering and complete dynamic/module dependency resolution are not implemented.
 The mock workflow pipes Terraform test JSON directly to a diagram renderer and uploads
 only the value-free diagram. It groups instances by source resource and uses approximate
 source references for edges; it is not a plan against AWS state. The renderer currently
 requires the root resource inventory and fails on module or data-source changes.
 
 ## Branch model
-- `master`: protected, releases only. `develop`: integration; PRs target it.
+- `master`: releases only; configure branch protection before AWS use. `develop`: integration.
 - `feature/offline-mode`, `feature/mock-mode`, `feature/oidc-plan`: one per mode.
 
 ## Planned separate repos

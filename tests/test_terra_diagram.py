@@ -1,7 +1,9 @@
 import os
 import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import terra_diagram as td
@@ -21,6 +23,28 @@ class T(unittest.TestCase):
             td.parse_text("vpc")
         with self.assertRaises(ValueError):
             td.render_tf(td.parse_text("lambda x"))
+
+    def test_deterministic_generator_rejects_injection_and_invalid_input(self):
+        for text in (
+            'vpc main cidr=${file("/tmp/secret")}',
+            'subnet s vpc=main"]',
+            'vpc main cidr=10.0.0.0/16 extra=ignored',
+            'vpc main cidr=10.0.0.0/16 cidr=10.1.0.0/16',
+            'vpc main ignored',
+            'vpc main\nvpc main',
+            'log_group audit retention=999',
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                td.render_tf(td.parse_text(text))
+
+    def test_additional_deterministic_resource_types(self):
+        items = td.parse_text("vpc main\nsecurity_group private vpc=main\nlog_group audit retention=30")
+        rendered = td.render_tf(items)
+        self.assertEqual(rendered, td.render_tf(items))
+        self.assertIn('resource "aws_security_group" "private"', rendered)
+        self.assertIn("vpc_id      = aws_vpc.main.id", rendered)
+        self.assertIn('resource "aws_cloudwatch_log_group" "audit"', rendered)
+        self.assertIn("retention_in_days = 30", rendered)
 
     def test_diagram(self):
         plan = {"resource_changes": [
@@ -105,6 +129,75 @@ class T(unittest.TestCase):
         }
         self.assertEqual(td.mermaid(plan).count("n0 --> n1"), 1)
 
+    def test_drawio_graph_preserves_module_instances_and_edges(self):
+        from draw_diagram import build_graph
+        plan = {
+            "resource_changes": [
+                {"address": a, "type": t, "name": n, "change": {"actions": ["create"]}}
+                for a, t, n in (
+                    ('module.net["east"].aws_vpc.main', "aws_vpc", "main"),
+                    ('module.net["east"].aws_subnet.private[0]', "aws_subnet", "private"),
+                    ('module.net["east"].aws_subnet.private[1]', "aws_subnet", "private"),
+                    ('module.net["west"].aws_vpc.main', "aws_vpc", "main"),
+                    ('module.net["west"].aws_subnet.private["a]b"]', "aws_subnet", "private"),
+                )
+            ],
+            "configuration": {"root_module": {"module_calls": {"net": {"module": {
+                "resources": [
+                    {"address": "aws_vpc.main"},
+                    {"address": "aws_subnet.private", "expressions": {
+                        "vpc_id": {"references": ["aws_vpc.main.id"]}}},
+                ]}}}}},
+        }
+        nodes, edges = build_graph(plan)
+        self.assertEqual(nodes['module.net["east"].aws_subnet.private']["count"], 2)
+        self.assertEqual(nodes['module.net["west"].aws_subnet.private']["count"], 1)
+        self.assertIn(('module.net["east"].aws_vpc.main',
+                       'module.net["east"].aws_subnet.private'), edges)
+        self.assertIn(('module.net["west"].aws_vpc.main',
+                       'module.net["west"].aws_subnet.private'), edges)
+        self.assertNotIn(('module.net["east"].aws_vpc.main',
+                          'module.net["west"].aws_subnet.private'), edges)
+
+    def test_source_inventory_uses_ast_and_marks_unknown_instances(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "main.tf").write_text('''
+resource "aws_vpc" "main" {}
+resource "aws_vpc" "other" {}
+resource "aws_subnet" "private" {
+  for_each = var.subnets
+  vpc_id = aws_vpc.main.id
+  tags = {
+    escaped = "$${aws_vpc.other.id}"
+    literal = "aws_vpc.other"
+    selected = join(",", [for id in [aws_vpc.main.id] : id])
+  }
+}
+resource "aws_subnet" "disabled" {
+  count = 0
+  vpc_id = aws_vpc.main.id
+}
+module "nested" { source = "./nested" }
+''', encoding="utf-8")
+            inventory = tf_to_plan.parse(directory)
+            self.assertEqual(inventory["unresolved_modules"], ["nested"])
+            subnet = next(r for r in inventory["resource_changes"] if r["name"] == "private")
+            self.assertEqual(subnet["instance_mode"], "for_each")
+            disabled = next(r for r in inventory["resource_changes"] if r["name"] == "disabled")
+            self.assertEqual(disabled["instance_mode"], "count")
+            resource = next(r for r in inventory["configuration"]["root_module"]["resources"]
+                            if r["address"] == "aws_subnet.private")
+            self.assertEqual(resource["expressions"]["deps"]["references"], ["aws_vpc.main"])
+            self.assertIn("for_each: unresolved", td.mermaid(inventory))
+            self.assertIn("count: unresolved", td.mermaid(inventory))
+            import drawio_diagram
+            drawio = drawio_diagram.render(inventory)
+            self.assertIn("for_each: unresolved", drawio)
+            self.assertIn("count: unresolved", drawio)
+            Path(directory, "extra.tf.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not support"):
+                tf_to_plan.parse(directory)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -151,6 +244,7 @@ class OverviewTest(unittest.TestCase):
         self.assertNotIn("session", cells)
         self.assertNotIn("e-session", cells)
         self.assertEqual(cells["e-nlb"].get("value"), "TCP 443")
+        self.assertIn("dashed=1", cells["e-nlb"].get("style"))
         self.assertIn("dashed=1", cells["e-user"].get("style"))
         self.assertIn("restricted", cells["e-user"].get("value"))
 
