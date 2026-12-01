@@ -96,7 +96,7 @@ The draw.io file uses the official AWS (aws4) icon library with Cloud > Account 
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 5.100.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 5.0 |
 
 ## Modules
 
