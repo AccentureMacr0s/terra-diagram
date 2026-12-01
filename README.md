@@ -273,7 +273,8 @@ flowchart LR
 ## Usage
 
 ```bash
-pip install -r requirements.txt pre-commit && pre-commit install  # also install Terraform >= 1.7, terraform-docs and draw.io Desktop
+python -m pip install -r requirements-dev.txt         # also install Terraform >= 1.7, terraform-docs and draw.io Desktop
+pre-commit install
 pre-commit run -a                                     # refresh and check all files
 python scripts/update_readme.py && python scripts/export_overview.py
 python scripts/drawio_diagram.py plan.json out.drawio --account dev --region eu-central-1
@@ -307,8 +308,23 @@ it never executes downloaded code. See [architecture details](docs/ARCHITECTURE.
 
 See [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-On headless Linux PNG export also requires `xvfb-run`. Use draw.io Desktop 32.7.4 for
-consistent exports; set `DRAWIO` if its executable is not on `PATH`. The docs workflow
+For Linux x86_64, install Terraform >= 1.7, Python with `venv`, `curl`, `tar`,
+`sha256sum`, `dpkg-deb`, and, for headless use, `xvfb-run` and `xauth`. Then install
+the pinned Python, terraform-docs and draw.io tools locally without root:
+
+```bash
+bash scripts/setup_dev_tools.sh
+source .dev-tools/venv/bin/activate
+export PATH="$PWD/.dev-tools/bin:$PATH"
+export DRAWIO="$PWD/.dev-tools/drawio-32.7.4/opt/drawio/drawio"
+pre-commit install
+pre-commit run -a
+```
+
+The draw.io Electron binary also needs its system libraries; install missing libraries
+reported by `ldd "$DRAWIO"` using your OS package manager. On other platforms install
+terraform-docs 0.19.0 and draw.io Desktop 32.7.4 manually and set `DRAWIO` if its
+executable is not on `PATH`. The docs workflow
 uses the source-based mock inventory; it does not create, upload, or delete tfplan
 artifacts. terraform-docs reads configuration directly and needs no Terraform init.
 For same-repository PRs, the workflow commits refreshed docs to the PR branch. A commit
