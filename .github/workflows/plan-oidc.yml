@@ -49,6 +49,14 @@ jobs:
 
       - name: Init / validate / plan
         working-directory: terraform
+        env:
+          TF_VAR_availability_zones: ${{ vars.RDS_AVAILABILITY_ZONES }}
+          TF_VAR_windows_ami_id: ${{ vars.RDS_WINDOWS_AMI_ID }}
+          TF_VAR_client_cidr: ${{ vars.RDS_CLIENT_CIDR }}
+          TF_VAR_customer_gateway_ip: ${{ vars.RDS_CUSTOMER_GATEWAY_IP }}
+          TF_VAR_on_prem_cidr: ${{ vars.RDS_ON_PREM_CIDR }}
+          TF_VAR_ad_domain_name: ${{ vars.RDS_AD_DOMAIN_NAME }}
+          TF_VAR_ad_dns_ips: ${{ vars.RDS_AD_DNS_IPS }}
         run: |
           if [ -f ../input.txt ]; then python ../scripts/terra_diagram.py generate ../input.txt generated.tf; fi
           terraform init -input=false

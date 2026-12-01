@@ -10,13 +10,10 @@
         <mxCell id="user" value="Remote user / client&#10;(concept)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">
           <mxGeometry x="30" y="180" width="155" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="domain" value="Domain / DNS&#10;(not configured)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">
-          <mxGeometry x="30" y="310" width="155" height="65" as="geometry" />
-        </mxCell>
-        <mxCell id="broker" value="Remote session broker&#10;(planned, not deployed)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">
+        <mxCell id="domain" value="Existing AD / DNS&#10;on premises" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">
           <mxGeometry x="30" y="440" width="155" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="mock" value="Offline mock inventory&#10;(no AWS calls)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">
+        <mxCell id="sql" value="External SQL for broker HA&#10;(manual prerequisite)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">
           <mxGeometry x="30" y="590" width="155" height="65" as="geometry" />
         </mxCell>
         <mxCell id="cloud" value="AWS Cloud" style="points=[[0,0],[0.25,0],[0.5,0],[0.75,0],[1,0],[1,0.25],[1,0.5],[1,0.75],[1,1],[0.75,1],[0.5,1],[0.25,1],[0,1],[0,0.75],[0,0.5],[0,0.25]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;collapsible=0;recursiveResize=0;verticalAlign=top;align=left;spacingLeft=30;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud_alt;strokeColor=#232F3E;fillColor=none;fontColor=#232F3E;" parent="1" vertex="1">
@@ -28,17 +25,23 @@
         <mxCell id="region" value="Region (profile example: eu-central-1)" style="points=[[0,0],[0.25,0],[0.5,0],[0.75,0],[1,0],[1,0.25],[1,0.5],[1,0.75],[1,1],[0.75,1],[0.5,1],[0.25,1],[0,1],[0,0.75],[0,0.5],[0,0.25]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;collapsible=0;recursiveResize=0;verticalAlign=top;align=left;spacingLeft=30;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_region;strokeColor=#147EBA;fillColor=none;fontColor=#147EBA;dashed=1;" parent="account" vertex="1">
           <mxGeometry x="20" y="45" width="1020" height="590" as="geometry" />
         </mxCell>
-        <mxCell id="vpc" value="Private VPC / 3 availability zones" style="points=[[0,0],[0.25,0],[0.5,0],[0.75,0],[1,0],[1,0.25],[1,0.5],[1,0.75],[1,1],[0.75,1],[0.5,1],[0.25,1],[0,1],[0,0.75],[0,0.5],[0,0.25]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;collapsible=0;recursiveResize=0;verticalAlign=top;align=left;spacingLeft=30;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_vpc2;strokeColor=#8C4FFF;fillColor=none;fontColor=#AAB7B8;" parent="region" vertex="1">
+        <mxCell id="vpc" value="VPC / two availability zones" style="points=[[0,0],[0.25,0],[0.5,0],[0.75,0],[1,0],[1,0.25],[1,0.5],[1,0.75],[1,1],[0.75,1],[0.5,1],[0.25,1],[0,1],[0,0.75],[0,0.5],[0,0.25]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;collapsible=0;recursiveResize=0;verticalAlign=top;align=left;spacingLeft=30;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_vpc2;strokeColor=#8C4FFF;fillColor=none;fontColor=#AAB7B8;" parent="region" vertex="1">
           <mxGeometry x="20" y="45" width="650" height="470" as="geometry" />
         </mxCell>
-        <mxCell id="nlb" value="Internal network&#10;load balancer" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#945DF2;gradientDirection=north;fillColor=#5A30B5;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.elastic_load_balancing;" parent="vpc" vertex="1">
+        <mxCell id="nlb" value="Public NLB&#10;TCP 443" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#945DF2;gradientDirection=north;fillColor=#5A30B5;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.elastic_load_balancing;" parent="vpc" vertex="1">
           <mxGeometry x="55" y="190" width="65" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="frontend" value="Chef frontends&#10;(count configurable)" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F78E04;gradientDirection=north;fillColor=#D05C17;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;" parent="vpc" vertex="1">
-          <mxGeometry x="260" y="100" width="65" height="65" as="geometry" />
+        <mxCell id="gateway" value="RD Gateway x2&#10;private" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F78E04;gradientDirection=north;fillColor=#D05C17;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;" parent="vpc" vertex="1">
+          <mxGeometry x="245" y="90" width="65" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="backend" value="Chef backends&#10;(count configurable)" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F78E04;gradientDirection=north;fillColor=#D05C17;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;" parent="vpc" vertex="1">
-          <mxGeometry x="465" y="190" width="65" height="65" as="geometry" />
+        <mxCell id="broker" value="RD Broker x2&#10;private" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F78E04;gradientDirection=north;fillColor=#D05C17;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;" parent="vpc" vertex="1">
+          <mxGeometry x="440" y="90" width="65" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="session" value="Session Host x2&#10;private" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F78E04;gradientDirection=north;fillColor=#D05C17;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.ec2;" parent="vpc" vertex="1">
+          <mxGeometry x="440" y="290" width="65" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="vpn" value="Site-to-Site VPN&#10;2 tunnels" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#945DF2;gradientDirection=north;fillColor=#5A30B5;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.vpn_connection;" parent="vpc" vertex="1">
+          <mxGeometry x="55" y="355" width="65" height="65" as="geometry" />
         </mxCell>
         <mxCell id="logs" value="VPC flow logs&#10;CloudWatch" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F34482;gradientDirection=north;fillColor=#BC1356;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudwatch_2;" parent="region" vertex="1">
           <mxGeometry x="780" y="110" width="65" height="65" as="geometry" />
@@ -46,28 +49,28 @@
         <mxCell id="iam" value="EC2 role / SSM&#10;instance profile" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=#F54749;gradientDirection=north;fillColor=#C7131F;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.identity_and_access_management;" parent="region" vertex="1">
           <mxGeometry x="780" y="330" width="65" height="65" as="geometry" />
         </mxCell>
-        <mxCell id="e-nlb" value="TCP 443" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;" parent="1" source="nlb" target="frontend" edge="1">
+        <mxCell id="e-nlb" value="TCP 443" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;" parent="1" source="nlb" target="gateway" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-backend" value="TCP 5432, 9200, 9300,&#10;2379, 2380, 7331" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;" parent="1" source="frontend" target="backend" edge="1">
+        <mxCell id="e-session" value="RDP 3389&#10;manual setup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="gateway" target="session" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-broker" value="broker / collection&#10;manual setup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="broker" target="session" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e-logs" value="VPC flow logs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;" parent="1" source="vpc" target="logs" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-iam" value="instance profile" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;" parent="1" source="iam" target="frontend" edge="1">
+        <mxCell id="e-iam" value="SSM role" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;" parent="1" source="iam" target="gateway" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-user" value="illustrative" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="user" target="domain" edge="1">
+        <mxCell id="e-user" value="restricted TCP 443" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="user" target="nlb" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-domain" value="illustrative" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="domain" target="broker" edge="1">
+        <mxCell id="e-domain" value="VPN peer setup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="domain" target="vpn" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-remote" value="private access not provisioned" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="broker" target="nlb" edge="1">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="e-mock" value="illustrative profiles" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="mock" target="account" edge="1">
+        <mxCell id="e-sql" value="HA database" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#545B64;strokeWidth=2;dashed=1;strokeColor=#888888;" parent="1" source="sql" target="broker" edge="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="legend" value="Solid: Terraform-configured relationship   |   Dashed: conceptual only; not provisioned&#10;Inventory is parsed from Terraform source, not a Terraform plan or evidence of deployed resources." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2F3F3;strokeColor=#AAB7B8;fontColor=#232F3E;fontSize=14;" parent="1" vertex="1">

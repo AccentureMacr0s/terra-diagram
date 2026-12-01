@@ -27,14 +27,14 @@ BLOCK = re.compile(r"(<!-- BEGIN_DIAGRAM -->).*?(<!-- END_DIAGRAM -->)", re.S)
 def main(argv):
     readme = argv[1] if len(argv) > 1 else os.path.join(ROOT, "README.md")
     plan = tf_to_plan.parse(os.path.join(ROOT, "terraform"))
-    diagram = terra_diagram.mermaid(plan).split("\n", 2)[2].strip()
+    diagram = terra_diagram.mermaid(plan).split("\n", 2)[2].strip().replace(" [+]", "")
     os.makedirs(os.path.join(ROOT, "docs"), exist_ok=True)
     with open(os.path.join(ROOT, "docs", "architecture.drawio"), "w", encoding="utf-8") as f:
         f.write(drawio_diagram.render(plan, account=os.environ.get("AWS_ACCOUNT_NAME", ""), region=os.environ.get("AWS_REGION", "")))
     with open(os.path.join(ROOT, "docs", "overview.drawio"), "w", encoding="utf-8") as f:
         f.write(overview_diagram.render(plan))
     with open(os.path.join(ROOT, "docs", "diagram.md"), "w", encoding="utf-8") as f:
-        f.write("# Terraform diagram\n\n" + diagram + "\n")
+        f.write("# Offline Terraform source inventory (not a plan)\n\n" + diagram + "\n")
     text = open(readme, encoding="utf-8").read()
     new = BLOCK.sub(lambda m: f"{m.group(1)}\n{diagram}\n\n[Open the editable draw.io version](docs/architecture.drawio)\n{m.group(2)}", text)
     if new != text:
