@@ -57,6 +57,8 @@ def render(plan):
         icon("vpn", "Site-to-Site VPN\n2 tunnels", "vpn_connection", "network", 55, 355, "vpc")
     if "aws_cloudwatch_log_group.flow" in addresses:
         icon("logs", "VPC flow logs\nCloudWatch", "cloudwatch_2", "mgmt", 780, 110, "region")
+    if "aws_cloudwatch_metric_alarm.gateway_unhealthy" in addresses:
+        icon("alarm", "Unhealthy gateway\nCloudWatch alarm", "cloudwatch_2", "mgmt", 780, 220, "region")
     if "aws_iam_role.node" in addresses:
         icon("iam", "EC2 role / SSM\ninstance profile", "identity_and_access_management", "security", 780, 330, "region")
     if {"aws_lb.gateway", "aws_instance.gateway"} <= addresses:
@@ -67,6 +69,8 @@ def render(plan):
         edge("e-broker", "broker", "session", "broker / collection\nmanual setup", True)
     if {"aws_vpc.this", "aws_cloudwatch_log_group.flow"} <= addresses:
         edge("e-logs", "vpc", "logs", "VPC flow logs")
+    if {"aws_lb.gateway", "aws_cloudwatch_metric_alarm.gateway_unhealthy"} <= addresses:
+        edge("e-alarm", "nlb", "alarm", "Unhealthy targets")
     if {"aws_iam_role.node", "aws_instance.gateway"} <= addresses:
         edge("e-iam", "iam", "gateway", "SSM role")
     if "aws_lb.gateway" in addresses:

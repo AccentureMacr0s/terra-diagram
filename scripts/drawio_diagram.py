@@ -45,6 +45,7 @@ SHAPES = {
     "aws_kms_key": ("key_management_service", "security"),
     "aws_security_group": ("shield", "security"),
     "aws_cloudwatch_log_group": ("cloudwatch_2", "mgmt"),
+    "aws_cloudwatch_metric_alarm": ("cloudwatch_2", "mgmt"),
     "aws_sns_topic": ("sns", "integration"),
     "aws_sqs_queue": ("sqs", "integration"),
 }

@@ -3,3 +3,5 @@ two RD Gateway servers reached over HTTPS, two RD Connection Broker servers and
 two RD Session Hosts, with Site-to-Site VPN to an existing on-premises Active Directory.
 Do not expose RDP to the public internet. Provision infrastructure only; Windows RDS
 roles, certificates, licensing and broker HA configuration are manual prerequisites.
+Monitor unhealthy RD Gateway load-balancer targets with a CloudWatch alarm. Do not
+configure notification actions.

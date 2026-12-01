@@ -119,3 +119,25 @@ resource "aws_lb_listener" "gateway" {
     target_group_arn = aws_lb_target_group.gateway.arn
   }
 }
+
+resource "aws_cloudwatch_metric_alarm" "gateway_unhealthy" {
+  alarm_name                = "${var.name}-gateway-unhealthy"
+  alarm_description         = "RD Gateway target group has unhealthy targets; no notification actions configured."
+  namespace                 = "AWS/NetworkELB"
+  metric_name               = "UnHealthyHostCount"
+  statistic                 = "Maximum"
+  period                    = 60
+  evaluation_periods        = 2
+  threshold                 = 0
+  comparison_operator       = "GreaterThanThreshold"
+  treat_missing_data        = "missing"
+  actions_enabled           = true
+  alarm_actions             = []
+  ok_actions                = []
+  insufficient_data_actions = []
+  dimensions = {
+    LoadBalancer = aws_lb.gateway.arn_suffix
+    TargetGroup  = aws_lb_target_group.gateway.arn_suffix
+  }
+  tags = local.tags
+}
