@@ -90,19 +90,21 @@ def render(plan, account="", region="", include_all=False):
         gw, gh = w - i * 40, h - i * 40
         cell(f"g_{key}", label, GROUP % GROUPS[key], parent, 20 if i == 0 else 20, 20 if i == 0 else 40, gw - (0 if i == 0 else 0), gh)
         parent = f"g_{key}"
+    node_ids = {addr: (f"n{i}" if include_all else "n_" + addr.replace(".", "_"))
+                for i, addr in enumerate(addrs)}
     for i, addr in enumerate(addrs):
         n = nodes[addr]
         icon, fam = SHAPES.get(n["type"], ("general", "mgmt"))
         grad, fill = COLORS[fam]
         label = n["name"] + (f" x{n['count']}" if n["count"] > 1 else "")
         cell(
-            "n_" + addr.replace(".", "_"), label, ICON % (grad, fill, icon), parent,
+            node_ids[addr], label, ICON % (grad, fill, icon), parent,
             PAD + (i % COLS) * CELL_W + 25, PAD + (i // COLS) * CELL_H + 10, 60, 60,
         )
     for k, (src, dst) in enumerate(edges):
         cells.append(
             f'<mxCell id="e{k}" style={quoteattr(EDGE)} parent={quoteattr(parent)} '
-            f'source="n_{src.replace(".", "_")}" target="n_{dst.replace(".", "_")}" edge="1">'
+            f'source={quoteattr(node_ids[src])} target={quoteattr(node_ids[dst])} edge="1">'
             '<mxGeometry relative="1" as="geometry"/></mxCell>'
         )
     return (

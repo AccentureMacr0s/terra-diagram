@@ -11,6 +11,8 @@ import plan_report
 
 
 def read_json(path):
+    if path == "-":
+        return json.load(sys.stdin)
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 

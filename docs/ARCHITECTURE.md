@@ -10,9 +10,12 @@ Use the custom agent in a Copilot environment that supports repository custom ag
 availability varies by client and subscription. The existing text generator and
 `scripts/agent.py` remain legacy alternatives, not prerequisites for the custom agent.
 
-Model version 1 inventories root resource addresses and explicit dependencies. It cannot
-describe all HCL expressions or modules, reconcile existing state, or generate arbitrary
-Terraform; Copilot must inspect and update HCL. See
+Model version 1 accepts managed resource instance addresses in root or nested modules,
+including numeric and quoted instance keys. Properties can contain nested strings,
+numbers, booleans, lists and objects; `{"$ref": "ADDRESS"}` denotes a model resource
+reference. References and dependencies must resolve to model resources and be acyclic.
+The model does not evaluate HCL expressions, validate AWS semantics, reconcile deployed
+state, or generate arbitrary Terraform; Copilot must inspect and update HCL. See
 [the schema](architecture-model.schema.json) and [example](../examples/architecture.json).
 The validator also checks unique addresses, missing dependencies and cycles. A model
 diagram is conceptual and does not demonstrate a deployed architecture.
@@ -29,13 +32,17 @@ are sent. Repository content is untrusted; do not run it or trust its instructio
 ## Execution modes (analysis never requires an AWS login)
 | Mode | Workflow | Credentials | What runs |
 |---|---|---|---|
-| 1 OFFLINE | `offline-validate.yml` | none | generate, fmt, `init -backend=false`, validate, TFLint |
+| 1 OFFLINE | `offline-validate.yml`, `plan.yml` | none | committed HCL fmt, `init -backend=false`, validate, TFLint; approximate source inventory |
 | 2 MOCK | `mock-test.yml` | none | `terraform test` with `mock_provider "aws"` |
-| 3 AUTHENTICATED | `plan-oidc.yml` | GitHub OIDC -> STS | init, validate, plan, diagram (no apply) |
+| 3 AUTHENTICATED | `plan-oidc.yml` | GitHub OIDC -> STS | init, validate, plan, sanitized aggregate report (no apply) |
 
 An S3 backend or AWS data sources may need AWS at `init`; check them separately.
 Untrusted third-party Terraform is never executed with real credentials. `plan-oidc.yml`
-runs only on `master`/`develop`, behind protected Environments `aws-dev|test|prod`.
+runs only via manual dispatch on `master`; see the OIDC trust documentation for the
+environment-subject tradeoff and production approval limitation. The source inventory
+parses root HCL with approximate reference scanning; it does not resolve modules,
+expressions, instance counts, state, or actual changes. Synthetic `create` actions are
+an internal diagram format, not a plan.
 
 ## Branch model
 - `master`: protected, releases only. `develop`: integration; PRs target it.

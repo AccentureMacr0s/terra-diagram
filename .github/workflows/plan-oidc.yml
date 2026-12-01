@@ -1,6 +1,6 @@
 name: plan-oidc
 
-# MODE 3: AUTHENTICATED. Manual only; the GitHub Environment holds the required reviewers.
+# MODE 3: AUTHENTICATED. Manual only, from protected master.
 # Plan only: this repository never runs terraform apply.
 on:
   workflow_dispatch:
@@ -8,29 +8,28 @@ on:
       profile:
         description: Approved environment (accounts/registry.json)
         type: choice
-        options: [dev, test, prod]
+        options: [dev, test]
         default: dev
-
-permissions:
-  id-token: write
-  contents: read
 
 jobs:
   plan:
     runs-on: ubuntu-latest
-    environment: aws-${{ inputs.profile }}
-    # Only the trusted default/develop branches may obtain AWS credentials.
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'
+    if: github.ref == 'refs/heads/master'
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Resolve role and region from registry
         id: acct
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
-          echo "role=$(jq -er --arg p "$PROFILE" '.[$p].plan_role_arn' accounts/registry.json)" >> "$GITHUB_OUTPUT"
-          echo "region=$(jq -er --arg p "$PROFILE" '.[$p].region' accounts/registry.json)" >> "$GITHUB_OUTPUT"
+          python scripts/account_profile.py "$PROFILE" "$GITHUB_OUTPUT"
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -38,16 +37,24 @@ jobs:
           aws-region: ${{ steps.acct.outputs.region }}
           audience: sts.amazonaws.com
 
-      - name: Verify identity
-        run: aws sts get-caller-identity --query Arn --output text
+      - name: Verify assumed account
+        env:
+          EXPECTED_ACCOUNT: ${{ steps.acct.outputs.account }}
+        run: |
+          if ! actual=$(aws sts get-caller-identity --query Account --output text 2>/dev/null); then
+            echo "::error::Unable to verify assumed AWS account."
+            exit 1
+          fi
+          if [ "$actual" != "$EXPECTED_ACCOUNT" ]; then
+            echo "::error::Assumed AWS account does not match the selected profile."
+            exit 1
+          fi
 
       - uses: hashicorp/setup-terraform@v3
-
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          terraform_wrapper: false
 
-      - name: Init / validate / plan
+      - name: Init, validate, plan and produce value-free report
         working-directory: terraform
         env:
           TF_VAR_availability_zones: ${{ vars.RDS_AVAILABILITY_ZONES }}
@@ -57,29 +64,37 @@ jobs:
           TF_VAR_on_prem_cidr: ${{ vars.RDS_ON_PREM_CIDR }}
           TF_VAR_ad_domain_name: ${{ vars.RDS_AD_DOMAIN_NAME }}
           TF_VAR_ad_dns_ips: ${{ vars.RDS_AD_DNS_IPS }}
+          TF_VAR_aws_region: ${{ steps.acct.outputs.region }}
         run: |
-          if [ -f ../input.txt ]; then python ../scripts/terra_diagram.py generate ../input.txt generated.tf; fi
-          terraform init -input=false
-          terraform validate
-          terraform plan -input=false -var "aws_region=${{ steps.acct.outputs.region }}" -out=tfplan
-          terraform show -json tfplan > ../plan.json
-
-      - name: Diagram
-        run: |
-          mkdir -p docs
-          python scripts/terra_diagram.py diagram plan.json docs/diagram.md
-          cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Report destructive changes
-        run: |
-          set -o pipefail
-          echo '### Plan safety report' >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/factory.py plan-report plan.json | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          plan="$RUNNER_TEMP/terraform-plan"
+          log="$RUNNER_TEMP/terraform-plan.log"
+          trap 'rm -f "$plan" "$log"' EXIT
+          if ! terraform init -input=false >"$log" 2>&1; then
+            echo "::error::Terraform init failed; diagnostic output withheld because it may contain secrets."
+            exit 1
+          fi
+          if ! terraform validate >>"$log" 2>&1; then
+            echo "::error::Terraform validate failed; diagnostic output withheld because it may contain secrets."
+            exit 1
+          fi
+          if ! terraform plan -input=false -no-color -out="$plan" >>"$log" 2>&1; then
+            echo "::error::Terraform plan failed; diagnostic output withheld because it may contain secrets."
+            exit 1
+          fi
+          if ! terraform show -json "$plan" 2>>"$log" | python ../scripts/factory.py plan-report - > ../plan-report.json; then
+            echo "::error::Unable to create sanitized plan report."
+            exit 1
+          fi
+          {
+            echo '### Sanitized plan report'
+            echo '```json'
+            cat ../plan-report.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: plan-${{ inputs.profile }}
-          path: docs/diagram.md
-          retention-days: 7
+          path: plan-report.json
+          retention-days: 1

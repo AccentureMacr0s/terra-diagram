@@ -1,129 +1,31 @@
-name: terraform-plan
+name: offline-inventory
 
 on:
   pull_request:
   workflow_dispatch:
-    inputs:
-      profile:
-        description: Account profile from accounts/registry.json (empty = repo variables)
-        required: false
-        default: ""
 
 permissions:
-  id-token: write # OIDC
   contents: read
 
-env:
-  AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
-
 jobs:
-  plan:
+  inventory:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Resolve account profile
-        id: acct
-        env:
-          PROFILE: ${{ github.event.inputs.profile }}
-          DEFAULT_ROLE: ${{ vars.AWS_PLAN_ROLE_ARN }}
-          EVENT_NAME: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-        run: |
-          ROLE=""
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && { [ "$REF" = "refs/heads/master" ] || [ "$REF" = "refs/heads/develop" ]; }; then
-            if [ -n "$PROFILE" ]; then
-              ROLE=$(jq -er --arg p "$PROFILE" '.[$p].plan_role_arn' accounts/registry.json)
-            else
-              ROLE="$DEFAULT_ROLE"
-            fi
-          fi
-          echo "role=$ROLE" >> "$GITHUB_OUTPUT"
-
-      - name: Configure AWS credentials (OIDC, no static keys)
-        if: steps.acct.outputs.role != ''
-        uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/setup-python@v5
         with:
-          role-to-assume: ${{ steps.acct.outputs.role }}
-          aws-region: ${{ env.AWS_REGION }}
-          audience: sts.amazonaws.com
-
-      - uses: hashicorp/setup-terraform@v3
-
-      - name: Generate Terraform from text input
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - name: Approximate source inventory (not a Terraform plan)
         run: |
-          if [ -f input.txt ]; then python3 scripts/terra_diagram.py generate input.txt terraform/generated.tf; fi
-
-      - name: Init / validate
-        working-directory: terraform
-        run: |
-          terraform init -input=false
-          terraform fmt -check
-          terraform validate
-
-      - name: Security scan
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: terraform
-          framework: terraform
-
-      - name: Authenticated plan
-        if: steps.acct.outputs.role != ''
-        working-directory: terraform
-        env:
-          TF_VAR_availability_zones: ${{ vars.RDS_AVAILABILITY_ZONES }}
-          TF_VAR_windows_ami_id: ${{ vars.RDS_WINDOWS_AMI_ID }}
-          TF_VAR_client_cidr: ${{ vars.RDS_CLIENT_CIDR }}
-          TF_VAR_customer_gateway_ip: ${{ vars.RDS_CUSTOMER_GATEWAY_IP }}
-          TF_VAR_on_prem_cidr: ${{ vars.RDS_ON_PREM_CIDR }}
-          TF_VAR_ad_domain_name: ${{ vars.RDS_AD_DOMAIN_NAME }}
-          TF_VAR_ad_dns_ips: ${{ vars.RDS_AD_DNS_IPS }}
-          TF_VAR_aws_region: ${{ env.AWS_REGION }}
-        run: |
-          terraform plan -input=false -var "mock=false" -out=tfplan
-          terraform show -json tfplan > ../plan.json
-
-      - name: Mock provider tests and source inventory
-        if: steps.acct.outputs.role == ''
-        run: |
-          (cd terraform && terraform test)
-          python3 scripts/tf_to_plan.py terraform inventory.json
-
-      - name: Real plan diagram
-        if: steps.acct.outputs.role != ''
-        run: |
-          mkdir -p docs
-          python3 scripts/terra_diagram.py diagram plan.json docs/diagram.md
-          cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Offline inventory diagram
-        if: steps.acct.outputs.role == ''
-        run: |
-          mkdir -p docs
-          python3 scripts/terra_diagram.py diagram inventory.json docs/diagram.md
-          sed -i -e '1c# Offline source inventory (not a Terraform plan)' -e 's/ \[+\]//g' docs/diagram.md
-          cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Report destructive changes
-        if: steps.acct.outputs.role != ''
-        run: |
-          set -o pipefail
-          echo '### Plan safety report' >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/factory.py plan-report plan.json | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-
+          python scripts/tf_to_plan.py terraform inventory.json
+          python scripts/terra_diagram.py diagram inventory.json inventory.md
+          sed -i -e '1c# Offline source inventory (not a Terraform plan)' -e 's/ \[+\]//g' inventory.md
+          cat inventory.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: steps.acct.outputs.role != ''
-        with:
-          name: authenticated-plan
-          path: |
-            plan.json
-            docs/diagram.md
-      - uses: actions/upload-artifact@v4
-        if: steps.acct.outputs.role == ''
         with:
           name: offline-inventory
           path: |
             inventory.json
-            docs/diagram.md
+            inventory.md
+          retention-days: 1

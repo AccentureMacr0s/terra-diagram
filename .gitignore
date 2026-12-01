@@ -7,3 +7,4 @@ tfplan
 *.tfstate
 *.tfstate.*
 .terraform/
+.dev-tools/

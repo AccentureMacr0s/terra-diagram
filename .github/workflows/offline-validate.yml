@@ -22,9 +22,6 @@ jobs:
           python -m pip install -r requirements.txt
           python -m unittest discover tests
       - uses: hashicorp/setup-terraform@v3
-      - name: Generate Terraform from text input
-        run: |
-          if [ -f input.txt ]; then python scripts/terra_diagram.py generate input.txt terraform/generated.tf; fi
       - name: fmt / init (no backend) / validate
         working-directory: terraform
         run: |

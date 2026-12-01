@@ -13,7 +13,7 @@
         "additionalProperties": false,
         "required": ["address"],
         "properties": {
-          "address": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"},
+          "address": {"type": "string", "description": "Absolute managed resource instance address, optionally inside indexed modules; validated by factory.py."},
           "depends_on": {
             "type": "array",
             "uniqueItems": true,
@@ -21,7 +21,29 @@
           },
           "properties": {
             "type": "object",
-            "additionalProperties": {"type": "string"}
+            "description": "Nested strings, numbers, booleans, arrays and objects. An object containing only $ref is a reference to another model resource.",
+            "additionalProperties": {"$ref": "#/$defs/value"}
+          },
+          "$defs": {
+            "value": {
+              "anyOf": [
+                {"type": "string"},
+                {"type": "number"},
+                {"type": "boolean"},
+                {"type": "array", "items": {"$ref": "#/$defs/value"}},
+                {
+                  "type": "object",
+                  "required": ["$ref"],
+                  "properties": {"$ref": {"type": "string"}},
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {"not": {"const": "$ref"}},
+                  "additionalProperties": {"$ref": "#/$defs/value"}
+                }
+              ]
+            }
           }
         }
       }
