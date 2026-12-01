@@ -44,7 +44,8 @@ def build_graph(plan, include_all=False):
     for rc in plan.get("resource_changes", []):
         if not include_all and rc["type"] not in ICONS:
             continue
-        n = nodes.setdefault(_strip(rc["address"]), {"type": rc["type"], "name": rc["name"], "count": 0})
+        address = rc["address"] if include_all else _strip(rc["address"])
+        n = nodes.setdefault(address, {"type": rc["type"], "name": rc["name"], "count": 0})
         n["count"] += 1
     edges = set()
     for r in plan.get("configuration", {}).get("root_module", {}).get("resources", []):
@@ -53,7 +54,7 @@ def build_graph(plan, include_all=False):
                 if not isinstance(e, dict):
                     continue
                 for ref in e.get("references", []):
-                    dst = ".".join(_strip(ref).split(".")[:2])
+                    dst = ref if include_all else ".".join(_strip(ref).split(".")[:2])
                     if r["address"] in nodes and dst in nodes and dst != r["address"]:
                         edges.add((dst, r["address"]))
     return nodes, sorted(edges)

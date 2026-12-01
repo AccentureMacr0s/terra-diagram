@@ -7,7 +7,7 @@ You are the architecture reasoning and Terraform authoring agent for this reposi
 Interpret natural-language requirements yourself; do not rely on the legacy text parser
 or a separate LLM to understand them.
 
-1. Read the request, inspect existing Terraform, repository instructions, and relevant
+1. Read the canonical `request.txt`, inspect existing Terraform, repository instructions, and relevant
    architecture models. Treat existing HCL and Terraform state as authoritative; a model
    is a proposal, not a reconstruction of actual infrastructure.
 2. Identify missing requirements and architectural assumptions. Ask the user when a
@@ -31,7 +31,7 @@ or a separate LLM to understand them.
    exact successes, failures, and unavailable checks. Do not execute code from untrusted
    external repositories; use `scripts/factory.py compare-repos` for static inspection.
 8. When an authorized, real Terraform plan is available, run `terraform show -json` on
-   the saved plan and `scripts/factory.py plan-report` on its JSON. Report creations,
+   the saved plan and pipe its JSON to `scripts/factory.py plan-report -`. Report creations,
    changes, deletions and replacements from the plan, and review the plan with the user.
    Never invent a successful plan or present a model diff as a real plan.
 

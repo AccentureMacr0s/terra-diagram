@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build a plan-shaped JSON from terraform/*.tf without terraform or AWS credentials.
+"""Build an approximate source inventory without Terraform or AWS credentials.
 
 usage: tf_to_plan.py TF_DIR OUT.json
-Resources become `resource_changes` (action "create"; `count`/`for_each` resources count as 1)
-and `type.name` references inside a resource body become dependency expressions, so the
-output feeds terra_diagram.py, draw_diagram.py and drawio_diagram.py like a real `terraform show -json`.
+The diagram-compatible shape uses synthetic "create" actions; it is not a plan.
+Only root *.tf resource blocks are inventoried; modules, instance counts, state and
+expression semantics are not evaluated. Dependency detection is approximate.
 """
 import glob
 import json
@@ -12,19 +12,24 @@ import os
 import re
 import sys
 
-HEADER = re.compile(r'^resource\s+"([a-z0-9_]+)"\s+"([^"]+)"\s*\{', re.M)
-
+import hcl2
+from lark.exceptions import LarkError
 
 def parse(tf_dir):
     bodies = {}
     for path in sorted(glob.glob(os.path.join(tf_dir, "*.tf"))):
-        text = open(path, encoding="utf-8").read()
-        for m in HEADER.finditer(text):
-            depth, i = 1, m.end()
-            while depth and i < len(text):
-                depth += {"{": 1, "}": -1}.get(text[i], 0)
-                i += 1
-            bodies[f"{m.group(1)}.{m.group(2)}"] = text[m.end():i]
+        try:
+            with open(path, encoding="utf-8") as file:
+                parsed = hcl2.load(file)
+        except LarkError as exc:
+            raise ValueError(f"cannot parse Terraform source: {path}") from exc
+        for block in parsed.get("resource", []):
+            for typ, instances in block.items():
+                for name, body in instances.items():
+                    address = f"{typ}.{name}"
+                    if address in bodies:
+                        raise ValueError(f"duplicate resource in source: {address}")
+                    bodies[address] = json.dumps(body)
     changes, resources = [], []
     for addr, body in bodies.items():
         typ, name = addr.split(".")

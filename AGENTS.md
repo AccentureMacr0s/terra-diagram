@@ -9,21 +9,9 @@ Terraform Architect custom agent. JSON models describe proposed architecture, no
 Terraform state or a replacement for existing HCL.
 
 ## AWS Account Configuration
-All values are non-secret and come from GitHub Repository Variables.
-
-```yaml
-AWS_ACCOUNT_ID:     {source: GitHub Repository Variable, required: true,  secret: false}
-AWS_ACCOUNT_NAME:   {source: GitHub Repository Variable, required: false, secret: false}
-AWS_REGION:         {source: GitHub Repository Variable, default: eu-central-1, secret: false}
-AWS_PLAN_ROLE_ARN:  {source: GitHub Repository Variable, required: true,  secret: false}
-AWS authentication:
-  method: GitHub OIDC
-  provider: token.actions.githubusercontent.com
-  audience: sts.amazonaws.com
-```
-
-Multi-account: `accounts/registry.json` maps a profile (dev/test/prod) to account ID and
-role ARN; the workflow selects the profile via input instead of asking for IDs.
+`accounts/registry.json` maps profiles to account ID, region and plan role. Its IDs
+are examples, not verified accounts. Replace and verify them before use; see
+`aws-oidc-trust.md`. Authentication is manual, master-only GitHub OIDC.
 
 ## Rules
 - Never request or store permanent AWS access keys, root credentials, MFA codes or ~/.aws/credentials.
@@ -34,10 +22,10 @@ role ARN; the workflow selects the profile via input instead of asking for IDs.
 - Fix all HIGH/CRITICAL findings from checkov/tfsec before merging.
 
 ## Commands
-- Generate TF from text: `python scripts/terra_diagram.py generate examples/input.txt terraform/generated.tf`
-- Diagram from plan: `python scripts/terra_diagram.py diagram plan.json docs/diagram.md`
+- Read `request.txt` and use the Terraform Architect custom agent interactively; CI
+  validates committed HCL and does not invoke Copilot or generate HCL.
 - Validate model: `python scripts/factory.py validate examples/architecture.json`
-- Report destructive plan actions: `python scripts/factory.py plan-report plan.json`
+- Report plan action counts without values: `terraform show -json tfplan | python scripts/factory.py plan-report -`
 - Compare public repos: `python scripts/factory.py compare-repos https://github.com/OWNER/REPO https://github.com/OWNER/OTHER`
 - Tests: `python -m unittest discover tests`
 

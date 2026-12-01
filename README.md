@@ -162,7 +162,7 @@ The draw.io file uses the official AWS (aws4) icon library with Cloud > Account 
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.5.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.7.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 5.0 |
 
 ## Providers
@@ -260,18 +260,20 @@ No modules.
 ```mermaid
 flowchart LR
     A[request.txt] --> B[Copilot Terraform Architect]
-    B --> C[terraform/*.tf]
+    B --> M[Proposed architecture model]
+    M --> C[Terraform HCL authored by Copilot]
     C --> H[pre-commit: terraform-docs + update_readme.py]
     H --> R[README: overview PNG + mermaid + module docs]
     C --> D[offline-validate / mock-test / security]
-    D --> E[plan-oidc via GitHub OIDC, no apply]
+    D --> E[Optional manual plan-oidc, no apply]
+    M --> G[Model diagrams]
     R --> P[docs workflow: refreshes same-repository PRs]
 ```
 
 ## Usage
 
 ```bash
-pip install pre-commit && pre-commit install          # also install Terraform, terraform-docs and draw.io Desktop
+pip install -r requirements.txt pre-commit && pre-commit install  # also install Terraform >= 1.7, terraform-docs and draw.io Desktop
 pre-commit run -a                                     # refresh and check all files
 python scripts/update_readme.py && python scripts/export_overview.py
 python scripts/drawio_diagram.py plan.json out.drawio --account dev --region eu-central-1
@@ -292,14 +294,15 @@ python scripts/factory.py mermaid examples/architecture.json /tmp/model.md
 python scripts/factory.py drawio examples/architecture.json /tmp/model.drawio
 python scripts/factory.py generate examples/architecture.json /tmp/generated.tf
 python scripts/factory.py compare-repos https://github.com/terraform-aws-modules/terraform-aws-vpc https://github.com/terraform-aws-modules/terraform-aws-security-group
-terraform show -json tfplan > plan.json
-python scripts/factory.py plan-report plan.json
+terraform show -json tfplan | python scripts/factory.py plan-report -
 ```
 
 The model generator supports only VPC, subnet and bucket examples; other Terraform is
 authored by Copilot. Model diffs and diagrams are not real plans. A real plan report
-warns on deletions and replacements without blocking CI; plan files may contain secrets
-and should not be committed. Repository comparison is static and unauthenticated;
+counts action types, sensitive and unknown changes without exposing values, names or
+addresses; updates can also be destructive. It is not a security or cost analysis.
+Plan files, JSON and diagrams derived from them may contain secrets: never commit or
+upload them. Repository comparison is static and unauthenticated;
 it never executes downloaded code. See [architecture details](docs/ARCHITECTURE.md).
 
 See [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -312,18 +315,26 @@ For same-repository PRs, the workflow commits refreshed docs to the PR branch. A
 made with `GITHUB_TOKEN` does not trigger other workflows; rerun the PR checks for that
 commit as needed. Fork PRs must commit their own generated files.
 
-Text description → Terraform → `validate` + security scan → `plan` → Mermaid diagram.
+1. Edit `request.txt`, then interactively ask the Terraform Architect custom agent to
+   interpret it, inspect existing infrastructure, and propose the change and its risks.
+2. Have the agent update and validate the proposed JSON model, author HCL, review its
+   diff, run validation, and generate model diagrams. Commit the reviewed HCL and model.
+3. CI validates and scans the **committed HCL**, runs native mock-provider tests and
+   renders an approximate source inventory. CI does not invoke Copilot. The old
+   `input.txt` text parser is an optional legacy CLI, not part of this pipeline.
+4. Optionally dispatch `plan-oidc` on protected `master` with a verified dev/test profile.
+   The workflow produces a one-day value-free report artifact, not a raw plan or plan
+   diagram. Review a real plan privately; never automatically apply. See
+   [OIDC setup](aws-oidc-trust.md) for access and approval limitations; prod is disabled.
 
-1. Provide a natural-language request to the Copilot agent; `request.txt` records this example.
-2. CI validates and scans authored Terraform. The legacy `input.txt` parser handles only
-   its documented narrow syntax and does not interpret the natural-language request.
-3. Authenticated plans use GitHub OIDC only (see `aws-oidc-trust.md`).
-4. Without an authorized role, the workflow runs mock-provider tests and renders a
-   source inventory instead of running a plan. Setting `mock=true` alone does not
-   guarantee that Terraform makes no AWS calls. Authenticated plans in `plan.yml`
-   run only on manual dispatch from `master` or `develop`.
+Model diagrams are proposals; source inventories are approximations, not plans or proof
+of deployed state. Mock tests require Terraform >= 1.7. Setting `mock=true` alone does
+not prevent AWS calls. `accounts/registry.json` contains example IDs, not real accounts.
 
 Authenticated CI plans require repository/environment variables `RDS_AVAILABILITY_ZONES`
 (JSON list), `RDS_WINDOWS_AMI_ID`, `RDS_CLIENT_CIDR`, `RDS_CUSTOMER_GATEWAY_IP`,
 `RDS_ON_PREM_CIDR`, `RDS_AD_DOMAIN_NAME` and `RDS_AD_DNS_IPS` (JSON list). These values
 must describe your own network; the mock tests use documentation-only addresses.
+The checked-in configuration does not configure a remote state backend. Configure and
+secure the correct existing state backend before expecting a plan to reflect deployed
+infrastructure; otherwise a fresh runner plans against empty local state.

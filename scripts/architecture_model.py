@@ -1,11 +1,36 @@
 """Validated desired-state inventory; Terraform HCL and state remain authoritative."""
+import html
 import ipaddress
+import math
 import re
 
 import drawio_diagram
 import terra_diagram
 
-ADDRESS = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+IDENT = r"[a-zA-Z_][a-zA-Z0-9_-]*"
+INDEX = r'(?:\[(?:0|[1-9][0-9]*|"(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*")\])?'
+ADDRESS = re.compile(rf"^(?:module\.{IDENT}{INDEX}\.)*{IDENT}\.{IDENT}{INDEX}$")
+
+
+def property_references(value):
+    if isinstance(value, dict):
+        if "$ref" in value:
+            if set(value) != {"$ref"} or not isinstance(value["$ref"], str):
+                raise ValueError("$ref must be the sole key and contain a resource address")
+            yield value["$ref"]
+        else:
+            for key, child in value.items():
+                if not isinstance(key, str):
+                    raise ValueError("property object keys must be strings")
+                yield from property_references(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from property_references(child)
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("property numbers must be finite")
+    elif not isinstance(value, (str, int, bool)):
+        raise ValueError("property values must be strings, numbers, booleans, lists or objects")
 
 
 def validate(model):
@@ -30,12 +55,13 @@ def validate(model):
         if len(set(dependencies)) != len(dependencies):
             raise ValueError(f"{address}: duplicate dependency")
         properties = item.get("properties", {})
-        if not isinstance(properties, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in properties.items()):
-            raise ValueError(f"{address}: properties must be string pairs")
+        if not isinstance(properties, dict):
+            raise ValueError(f"{address}: properties must be an object")
+        refs = list(property_references(properties))
         resources[address] = {"address": address, "depends_on": sorted(dependencies),
-                              "properties": dict(sorted(properties.items()))}
+                              "properties": dict(sorted(properties.items())), "_references": refs}
     for address, item in resources.items():
-        missing = set(item["depends_on"]) - resources.keys()
+        missing = (set(item["depends_on"]) | set(item["_references"])) - resources.keys()
         if missing:
             raise ValueError(f"{address}: unknown dependencies: {', '.join(sorted(missing))}")
     visited, visiting = set(), set()
@@ -45,7 +71,7 @@ def validate(model):
             raise ValueError(f"dependency cycle involving {address}")
         if address not in visited:
             visiting.add(address)
-            for dependency in resources[address]["depends_on"]:
+            for dependency in set(resources[address]["depends_on"] + resources[address]["_references"]):
                 visit(dependency)
             visiting.remove(address)
             visited.add(address)
@@ -59,21 +85,29 @@ def plan_shape(model):
     resources = validate(model)
     return {
         "resource_changes": [
-            {"address": address, "type": address.split(".")[0], "name": address.split(".")[1],
+            {"address": address, "type": terra_diagram.address_parts(address)[-2], "name": address,
              "change": {"actions": ["create"]}}
             for address in sorted(resources)
         ],
         "configuration": {"root_module": {"resources": [
             {"address": address, "expressions": {
-                "dependencies": {"references": resources[address]["depends_on"]}}}
+                "dependencies": {"references": resources[address]["depends_on"] + resources[address]["_references"]}}}
             for address in sorted(resources)
         ]}},
     }
 
 
 def mermaid(model):
-    return terra_diagram.mermaid(plan_shape(model)).replace(
-        "# Terraform plan diagram", "# Desired architecture model (not a Terraform plan)")
+    resources = validate(model)
+    ids = {address: f"n{i}" for i, address in enumerate(sorted(resources))}
+    lines = ["# Desired architecture model (not a Terraform plan)", "", "```mermaid", "graph LR"]
+    for address, node in ids.items():
+        label = html.escape(address, quote=True)
+        lines.append(f'  {node}["{label}"]')
+    for address, item in sorted(resources.items()):
+        for dependency in sorted(set(item["depends_on"] + item["_references"])):
+            lines.append(f"  {ids[address]} --> {ids[dependency]}")
+    return "\n".join(lines + ["```", ""])
 
 
 def drawio(model):
@@ -98,13 +132,20 @@ def generate(model):
     items = []
     kinds = {"aws_vpc": "vpc", "aws_subnet": "subnet", "aws_s3_bucket": "bucket"}
     for address, item in sorted(resources.items()):
-        typ, name = address.split(".")
+        parts = terra_diagram.address_parts(address)
+        if len(parts) != 2 or "[" in address:
+            raise ValueError(f"{address}: unsupported by the legacy generator; author HCL separately")
+        typ, name = parts
+        if not terra_diagram.NAME_RE.fullmatch(name):
+            raise ValueError(f"{address}: unsupported name for the legacy generator")
         if typ not in kinds:
             raise ValueError(f"{address}: unsupported by the legacy generator; author HCL separately")
         props = item["properties"]
         allowed = {"aws_vpc": {"cidr"}, "aws_subnet": {"cidr", "vpc"}, "aws_s3_bucket": set()}[typ]
         if set(props) - allowed:
             raise ValueError(f"{address}: unsupported properties: {sorted(set(props) - allowed)}")
+        if not all(isinstance(value, str) for value in props.values()):
+            raise ValueError(f"{address}: legacy generator properties must be strings")
         if "cidr" in props:
             try:
                 ipaddress.IPv4Network(props["cidr"])
