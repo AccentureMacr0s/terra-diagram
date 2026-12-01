@@ -1,2 +1,9 @@
 __pycache__/
 *.pyc
+plan.json
+inventory.json
+tfplan
+*.tfplan
+*.tfstate
+*.tfstate.*
+.terraform/

@@ -62,6 +62,14 @@ jobs:
           python scripts/terra_diagram.py diagram plan.json docs/diagram.md
           cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Report destructive changes
+        run: |
+          set -o pipefail
+          echo '### Plan safety report' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/factory.py plan-report plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: plan-${{ inputs.profile }}

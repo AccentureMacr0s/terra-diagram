@@ -4,7 +4,7 @@ variable "aws_region" {
 }
 
 variable "mock" {
-  description = "Skip credential/account validation (no AWS calls) for local plans."
+  description = "Skip credential/account validation only; this does not mock AWS API calls."
   type        = bool
   default     = false
 }

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "resources": [
+    {"address": "aws_vpc.main", "properties": {"cidr": "10.0.0.0/16"}},
+    {
+      "address": "aws_subnet.private_a",
+      "depends_on": ["aws_vpc.main"],
+      "properties": {"vpc": "main", "cidr": "10.0.1.0/24"}
+    },
+    {"address": "aws_s3_bucket.assets"}
+  ]
+}

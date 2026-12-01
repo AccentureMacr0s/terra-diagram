@@ -27,11 +27,16 @@ jobs:
         env:
           PROFILE: ${{ github.event.inputs.profile }}
           DEFAULT_ROLE: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
-          if [ -n "$PROFILE" ]; then
-            ROLE=$(jq -er --arg p "$PROFILE" '.[$p].plan_role_arn' accounts/registry.json)
-          else
-            ROLE="$DEFAULT_ROLE"
+          ROLE=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && { [ "$REF" = "refs/heads/master" ] || [ "$REF" = "refs/heads/develop" ]; }; then
+            if [ -n "$PROFILE" ]; then
+              ROLE=$(jq -er --arg p "$PROFILE" '.[$p].plan_role_arn' accounts/registry.json)
+            else
+              ROLE="$DEFAULT_ROLE"
+            fi
           fi
           echo "role=$ROLE" >> "$GITHUB_OUTPUT"
 
@@ -62,24 +67,54 @@ jobs:
           directory: terraform
           framework: terraform
 
-      - name: Plan (mock when no role configured)
+      - name: Authenticated plan
+        if: steps.acct.outputs.role != ''
         working-directory: terraform
-        env:
-          ROLE: ${{ steps.acct.outputs.role }}
         run: |
-          MOCK=false; [ -z "$ROLE" ] && MOCK=true
-          terraform plan -input=false -var "mock=$MOCK" -out=tfplan
+          terraform plan -input=false -var "mock=false" -out=tfplan
           terraform show -json tfplan > ../plan.json
 
-      - name: Diagram
+      - name: Mock provider tests and source inventory
+        if: steps.acct.outputs.role == ''
+        run: |
+          (cd terraform && terraform test)
+          python3 scripts/tf_to_plan.py terraform inventory.json
+
+      - name: Real plan diagram
+        if: steps.acct.outputs.role != ''
         run: |
           mkdir -p docs
           python3 scripts/terra_diagram.py diagram plan.json docs/diagram.md
           cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Offline inventory diagram
+        if: steps.acct.outputs.role == ''
+        run: |
+          mkdir -p docs
+          python3 scripts/terra_diagram.py diagram inventory.json docs/diagram.md
+          sed -i '1c# Offline source inventory (not a Terraform plan)' docs/diagram.md
+          cat docs/diagram.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report destructive changes
+        if: steps.acct.outputs.role != ''
+        run: |
+          set -o pipefail
+          echo '### Plan safety report' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/factory.py plan-report plan.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
+        if: steps.acct.outputs.role != ''
         with:
-          name: plan
+          name: authenticated-plan
           path: |
             plan.json
+            docs/diagram.md
+      - uses: actions/upload-artifact@v4
+        if: steps.acct.outputs.role == ''
+        with:
+          name: offline-inventory
+          path: |
+            inventory.json
             docs/diagram.md
