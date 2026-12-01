@@ -1,1 +1,5 @@
-Create a Chef HA architecture on AWS: a private VPC across 3 availability zones, an internal network load balancer in front of 3 Chef Infra Server frontends, and a 3-node Chef backend cluster (PostgreSQL, Elasticsearch, etcd), with VPC flow logs and encrypted instances.
+Create a Windows Remote Desktop Services platform on AWS in two availability zones:
+two RD Gateway servers reached over HTTPS, two RD Connection Broker servers and
+two RD Session Hosts, with Site-to-Site VPN to an existing on-premises Active Directory.
+Do not expose RDP to the public internet. Provision infrastructure only; Windows RDS
+roles, certificates, licensing and broker HA configuration are manual prerequisites.

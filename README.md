@@ -5,76 +5,149 @@
 Turn a plain-text architecture request into Terraform, validate and scan it, and render the result as diagrams
 that are visible directly on GitHub (no artifact zip to download).
 
-The [editable overview](docs/overview.drawio) is based on an **offline approximation** of the
-Terraform source, not a saved plan or deployed infrastructure. Remote access, DNS, and the
-session broker are conceptual only; the internal load balancer has no provisioned remote
-connectivity. Account profiles are examples. Solid lines show configured relationships;
-dashed lines show illustrative relationships. The overview's Chef-specific port labels
-are curated from the example configuration, not extracted from a plan; update them if
-the configuration changes.
+The [editable overview](docs/overview.drawio) is a **conceptual offline approximation**
+of Terraform source, not a saved plan or deployed infrastructure. It shows Windows
+Remote Desktop Services, not Amazon RDS databases. Dashed connections require manual
+configuration; the external AD and SQL database are not provisioned.
+
+## Windows RDS example
+
+The configuration replaces the previous Chef HA example. It creates a VPC across two
+AZs, a public TCP 443 NLB, private EC2 instances for two RD Gateways, two Connection
+Brokers and two Session Hosts, NAT gateways, SSM instance roles and a static Site-to-Site
+VPN to an existing AD network. TLS passes through the NLB to the gateways; RDP 3389 is
+not exposed publicly. The servers share a security group permitting all peer traffic
+and outbound traffic to the specified AD network: narrow these after integration.
+
+**Not a working RDS deployment:** Windows roles, AD domain join, gateway certificates,
+DNS records, RD CAP/RAP, MFA, licensing/CALs, collections, broker HA, external SQL and
+monitoring are not configured. Configure both VPN tunnels and return routes on the
+customer gateway, firewall rules for AD/DNS and SQL, and DNS forwarding for AWS/SSM
+endpoints on the existing AD DNS servers. Ensure the external SQL database is reachable
+via the permitted on-premises CIDR. NLB TCP checks establish only port availability,
+not RDS service health. Public HTTPS must be restricted to approved clients.
+
+Before any real use, supply a Windows AMI and the required network/AD variables shown
+below; use distinct non-overlapping CIDRs, a real domain, licensed Windows/RDS, and
+two AZs in the selected region. Static VPN secrets and plan contents can appear in
+Terraform state: use a secured encrypted remote backend and restrict access. No backend
+is provisioned here. Two EC2 instances alone do not provide configured RDS broker HA.
+Review networking, resilience, backups, costs, and security with your administrator.
+An actual plan against existing Chef state may include destructive changes.
 
 ## Architecture
+
+The following Mermaid graph shows static Terraform references, not resource changes.
 
 <!-- BEGIN_DIAGRAM -->
 ```mermaid
 graph LR
-  n0["aws_iam_role<br/>node [+]"]
-  n1["aws_iam_role_policy_attachment<br/>ssm [+]"]
-  n2["aws_iam_instance_profile<br/>node [+]"]
-  n3["aws_instance<br/>frontend [+]"]
-  n4["aws_instance<br/>backend [+]"]
-  n5["aws_lb<br/>frontend [+]"]
-  n6["aws_lb_target_group<br/>frontend [+]"]
-  n7["aws_lb_target_group_attachment<br/>frontend [+]"]
-  n8["aws_lb_listener<br/>frontend [+]"]
-  n9["aws_vpc<br/>this [+]"]
-  n10["aws_default_security_group<br/>this [+]"]
-  n11["aws_subnet<br/>private [+]"]
-  n12["aws_route_table<br/>private [+]"]
-  n13["aws_route_table_association<br/>private [+]"]
-  n14["aws_cloudwatch_log_group<br/>flow [+]"]
-  n15["aws_iam_role<br/>flow [+]"]
-  n16["aws_iam_role_policy<br/>flow [+]"]
-  n17["aws_flow_log<br/>this [+]"]
-  n18["aws_security_group<br/>frontend [+]"]
-  n19["aws_security_group<br/>backend [+]"]
-  n20["aws_vpc_security_group_ingress_rule<br/>frontend_https [+]"]
-  n21["aws_vpc_security_group_egress_rule<br/>frontend_vpc [+]"]
-  n22["aws_vpc_security_group_egress_rule<br/>backend_vpc [+]"]
-  n23["aws_vpc_security_group_ingress_rule<br/>backend_from_frontend [+]"]
-  n24["aws_vpc_security_group_ingress_rule<br/>backend_cluster [+]"]
+  n0["aws_iam_role<br/>node"]
+  n1["aws_iam_role_policy_attachment<br/>ssm"]
+  n2["aws_iam_instance_profile<br/>node"]
+  n3["aws_instance<br/>gateway"]
+  n4["aws_instance<br/>broker"]
+  n5["aws_instance<br/>session_host"]
+  n6["aws_lb<br/>gateway"]
+  n7["aws_lb_target_group<br/>gateway"]
+  n8["aws_lb_target_group_attachment<br/>gateway"]
+  n9["aws_lb_listener<br/>gateway"]
+  n10["aws_vpc<br/>this"]
+  n11["aws_default_security_group<br/>this"]
+  n12["aws_vpc_dhcp_options<br/>ad"]
+  n13["aws_vpc_dhcp_options_association<br/>ad"]
+  n14["aws_internet_gateway<br/>this"]
+  n15["aws_subnet<br/>public"]
+  n16["aws_subnet<br/>private"]
+  n17["aws_route_table<br/>public"]
+  n18["aws_route<br/>public_internet"]
+  n19["aws_route_table_association<br/>public"]
+  n20["aws_eip<br/>nat"]
+  n21["aws_nat_gateway<br/>this"]
+  n22["aws_route_table<br/>private"]
+  n23["aws_route<br/>private_internet"]
+  n24["aws_route_table_association<br/>private"]
+  n25["aws_vpn_gateway<br/>this"]
+  n26["aws_customer_gateway<br/>this"]
+  n27["aws_vpn_connection<br/>ad"]
+  n28["aws_vpn_connection_route<br/>ad"]
+  n29["aws_route<br/>private_ad"]
+  n30["aws_cloudwatch_log_group<br/>flow"]
+  n31["aws_iam_role<br/>flow"]
+  n32["aws_iam_role_policy<br/>flow"]
+  n33["aws_flow_log<br/>this"]
+  n34["aws_security_group<br/>nlb"]
+  n35["aws_security_group<br/>servers"]
+  n36["aws_vpc_security_group_ingress_rule<br/>nlb_https"]
+  n37["aws_vpc_security_group_egress_rule<br/>nlb_gateway"]
+  n38["aws_vpc_security_group_ingress_rule<br/>gateway_https"]
+  n39["aws_vpc_security_group_ingress_rule<br/>server_peer"]
+  n40["aws_vpc_security_group_ingress_rule<br/>ad_rpc_endpoint"]
+  n41["aws_vpc_security_group_ingress_rule<br/>ad_rpc_dynamic"]
+  n42["aws_vpc_security_group_egress_rule<br/>server_peer"]
+  n43["aws_vpc_security_group_egress_rule<br/>server_ad"]
+  n44["aws_vpc_security_group_egress_rule<br/>server_https"]
   n1 --> n0
   n2 --> n0
   n3 --> n2
-  n3 --> n18
-  n3 --> n11
+  n3 --> n35
+  n3 --> n16
   n4 --> n2
-  n4 --> n19
-  n4 --> n11
-  n5 --> n11
-  n6 --> n9
-  n7 --> n3
-  n7 --> n6
-  n8 --> n5
-  n8 --> n6
-  n10 --> n9
-  n11 --> n9
-  n12 --> n9
+  n4 --> n35
+  n4 --> n16
+  n5 --> n2
+  n5 --> n35
+  n5 --> n16
+  n6 --> n34
+  n6 --> n15
+  n7 --> n10
+  n8 --> n3
+  n8 --> n7
+  n9 --> n6
+  n9 --> n7
+  n11 --> n10
+  n13 --> n10
   n13 --> n12
-  n13 --> n11
-  n16 --> n14
-  n16 --> n15
-  n17 --> n14
-  n17 --> n15
-  n17 --> n9
-  n18 --> n9
-  n19 --> n9
-  n20 --> n18
-  n21 --> n18
-  n22 --> n19
-  n23 --> n19
-  n23 --> n18
-  n24 --> n19
+  n14 --> n10
+  n15 --> n10
+  n16 --> n10
+  n17 --> n10
+  n18 --> n14
+  n18 --> n17
+  n19 --> n17
+  n19 --> n15
+  n21 --> n20
+  n21 --> n14
+  n21 --> n15
+  n22 --> n10
+  n23 --> n21
+  n23 --> n22
+  n24 --> n22
+  n24 --> n16
+  n25 --> n10
+  n27 --> n26
+  n27 --> n25
+  n28 --> n27
+  n29 --> n22
+  n29 --> n25
+  n32 --> n30
+  n32 --> n31
+  n33 --> n30
+  n33 --> n31
+  n33 --> n10
+  n34 --> n10
+  n35 --> n10
+  n36 --> n34
+  n37 --> n34
+  n37 --> n35
+  n38 --> n34
+  n38 --> n35
+  n39 --> n35
+  n40 --> n35
+  n41 --> n35
+  n42 --> n35
+  n43 --> n35
+  n44 --> n35
 ```
 
 [Open the editable draw.io version](docs/architecture.drawio)
@@ -96,7 +169,7 @@ The draw.io file uses the official AWS (aws4) icon library with Cloud > Account 
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 5.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 5.100.0 |
 
 ## Modules
 
@@ -107,61 +180,86 @@ No modules.
 | Name | Type |
 |------|------|
 | [aws_cloudwatch_log_group.flow](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_log_group) | resource |
+| [aws_customer_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/customer_gateway) | resource |
 | [aws_default_security_group.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/default_security_group) | resource |
+| [aws_eip.nat](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip) | resource |
 | [aws_flow_log.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/flow_log) | resource |
 | [aws_iam_instance_profile.node](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_instance_profile) | resource |
 | [aws_iam_role.flow](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role.node](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy.flow](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy_attachment.ssm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
-| [aws_instance.backend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance) | resource |
-| [aws_instance.frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance) | resource |
-| [aws_lb.frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb) | resource |
-| [aws_lb_listener.frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_listener) | resource |
-| [aws_lb_target_group.frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_target_group) | resource |
-| [aws_lb_target_group_attachment.frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_target_group_attachment) | resource |
+| [aws_instance.broker](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance) | resource |
+| [aws_instance.gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance) | resource |
+| [aws_instance.session_host](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance) | resource |
+| [aws_internet_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/internet_gateway) | resource |
+| [aws_lb.gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb) | resource |
+| [aws_lb_listener.gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_listener) | resource |
+| [aws_lb_target_group.gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_target_group) | resource |
+| [aws_lb_target_group_attachment.gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_target_group_attachment) | resource |
+| [aws_nat_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/nat_gateway) | resource |
+| [aws_route.private_ad](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
+| [aws_route.private_internet](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
+| [aws_route.public_internet](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
 | [aws_route_table.private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table) | resource |
+| [aws_route_table.public](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table) | resource |
 | [aws_route_table_association.private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
-| [aws_security_group.backend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
-| [aws_security_group.frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
+| [aws_route_table_association.public](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
+| [aws_security_group.nlb](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
+| [aws_security_group.servers](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
 | [aws_subnet.private](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/subnet) | resource |
+| [aws_subnet.public](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/subnet) | resource |
 | [aws_vpc.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc) | resource |
-| [aws_vpc_security_group_egress_rule.backend_vpc](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule) | resource |
-| [aws_vpc_security_group_egress_rule.frontend_vpc](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule) | resource |
-| [aws_vpc_security_group_ingress_rule.backend_cluster](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
-| [aws_vpc_security_group_ingress_rule.backend_from_frontend](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
-| [aws_vpc_security_group_ingress_rule.frontend_https](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpc_dhcp_options.ad](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_dhcp_options) | resource |
+| [aws_vpc_dhcp_options_association.ad](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_dhcp_options_association) | resource |
+| [aws_vpc_security_group_egress_rule.nlb_gateway](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule) | resource |
+| [aws_vpc_security_group_egress_rule.server_ad](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule) | resource |
+| [aws_vpc_security_group_egress_rule.server_https](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule) | resource |
+| [aws_vpc_security_group_egress_rule.server_peer](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.ad_rpc_dynamic](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.ad_rpc_endpoint](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.gateway_https](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.nlb_https](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpc_security_group_ingress_rule.server_peer](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule) | resource |
+| [aws_vpn_connection.ad](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpn_connection) | resource |
+| [aws_vpn_connection_route.ad](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpn_connection_route) | resource |
+| [aws_vpn_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpn_gateway) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
-| <a name="input_ami_id"></a> [ami\_id](#input\_ami\_id) | AMI for Chef nodes. Placeholder default so plans work without AWS API calls; override for a real apply. | `string` | `"ami-0123456789abcdef0"` | no |
+| <a name="input_ad_dns_ips"></a> [ad\_dns\_ips](#input\_ad\_dns\_ips) | Existing AD DNS resolver addresses reachable over the VPN. | `list(string)` | n/a | yes |
+| <a name="input_ad_domain_name"></a> [ad\_domain\_name](#input\_ad\_domain\_name) | Existing Active Directory DNS domain. | `string` | n/a | yes |
+| <a name="input_availability_zones"></a> [availability\_zones](#input\_availability\_zones) | Two distinct availability zones in the selected region. | `list(string)` | n/a | yes |
 | <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | n/a | `string` | `"eu-central-1"` | no |
-| <a name="input_backend_count"></a> [backend\_count](#input\_backend\_count) | Number of Chef backend nodes (PostgreSQL / Elasticsearch / leader election; HA needs 3). | `number` | `3` | no |
-| <a name="input_backend_instance_type"></a> [backend\_instance\_type](#input\_backend\_instance\_type) | n/a | `string` | `"m5.large"` | no |
-| <a name="input_frontend_count"></a> [frontend\_count](#input\_frontend\_count) | Number of Chef Infra Server frontends (HA needs >= 2). | `number` | `3` | no |
-| <a name="input_frontend_instance_type"></a> [frontend\_instance\_type](#input\_frontend\_instance\_type) | n/a | `string` | `"m5.large"` | no |
+| <a name="input_client_cidr"></a> [client\_cidr](#input\_client\_cidr) | IPv4 CIDR allowed to reach RD Gateway via TCP 443; do not use 0.0.0.0/0. | `string` | n/a | yes |
+| <a name="input_customer_gateway_ip"></a> [customer\_gateway\_ip](#input\_customer\_gateway\_ip) | Public IPv4 address of the existing on-premises VPN device. | `string` | n/a | yes |
+| <a name="input_instance_type"></a> [instance\_type](#input\_instance\_type) | EC2 instance type for each RDS role; size for your workload. | `string` | `"m5.large"` | no |
 | <a name="input_mock"></a> [mock](#input\_mock) | Skip credential/account validation only; this does not mock AWS API calls. | `bool` | `false` | no |
-| <a name="input_name"></a> [name](#input\_name) | Name prefix for all resources. | `string` | `"chef-ha"` | no |
+| <a name="input_name"></a> [name](#input\_name) | Name prefix (at most 20 characters for load balancer names). | `string` | `"windows-rds"` | no |
+| <a name="input_on_prem_cidr"></a> [on\_prem\_cidr](#input\_on\_prem\_cidr) | On-premises network CIDR including Active Directory and DNS; no overlap with VPC. | `string` | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | n/a | `map(string)` | `{}` | no |
-| <a name="input_vpc_cidr"></a> [vpc\_cidr](#input\_vpc\_cidr) | CIDR block of the VPC. | `string` | `"10.0.0.0/16"` | no |
+| <a name="input_vpc_cidr"></a> [vpc\_cidr](#input\_vpc\_cidr) | VPC CIDR; must not overlap the on-premises network. | `string` | `"10.40.0.0/16"` | no |
+| <a name="input_windows_ami_id"></a> [windows\_ami\_id](#input\_windows\_ami\_id) | Windows Server AMI ID for the selected region; must have the SSM agent. | `string` | n/a | yes |
 
 ## Outputs
 
 | Name | Description |
 |------|-------------|
-| <a name="output_backend_ids"></a> [backend\_ids](#output\_backend\_ids) | n/a |
-| <a name="output_frontend_ids"></a> [frontend\_ids](#output\_frontend\_ids) | n/a |
-| <a name="output_lb_dns_name"></a> [lb\_dns\_name](#output\_lb\_dns\_name) | n/a |
+| <a name="output_broker_ids"></a> [broker\_ids](#output\_broker\_ids) | n/a |
+| <a name="output_gateway_ids"></a> [gateway\_ids](#output\_gateway\_ids) | n/a |
+| <a name="output_gateway_nlb_dns_name"></a> [gateway\_nlb\_dns\_name](#output\_gateway\_nlb\_dns\_name) | Create a DNS record pointing the gateway hostname at this NLB. |
+| <a name="output_session_host_ids"></a> [session\_host\_ids](#output\_session\_host\_ids) | n/a |
 | <a name="output_vpc_id"></a> [vpc\_id](#output\_vpc\_id) | n/a |
+| <a name="output_vpn_connection_id"></a> [vpn\_connection\_id](#output\_vpn\_connection\_id) | n/a |
 <!-- END_TF_DOCS -->
 
 ## Flow
 
 ```mermaid
 flowchart LR
-    A[request.txt / input.txt] --> B[terra_diagram.py generate]
+    A[request.txt] --> B[Copilot Terraform Architect]
     B --> C[terraform/*.tf]
     C --> H[pre-commit: terraform-docs + update_readme.py]
     H --> R[README: overview PNG + mermaid + module docs]
@@ -216,12 +314,16 @@ commit as needed. Fork PRs must commit their own generated files.
 
 Text description → Terraform → `validate` + security scan → `plan` → Mermaid diagram.
 
-1. Write `input.txt` (see `examples/input.txt`).
-2. CI (`.github/workflows/plan.yml`) generates `terraform/generated.tf`, validates, scans with checkov, plans and publishes `docs/diagram.md`.
-3. Auth is GitHub OIDC only (see `aws-oidc-trust.md`); no static AWS keys. Multi-account via `accounts/registry.json`.
+1. Provide a natural-language request to the Copilot agent; `request.txt` records this example.
+2. CI validates and scans authored Terraform. The legacy `input.txt` parser handles only
+   its documented narrow syntax and does not interpret the natural-language request.
+3. Authenticated plans use GitHub OIDC only (see `aws-oidc-trust.md`).
 4. Without an authorized role, the workflow runs mock-provider tests and renders a
    source inventory instead of running a plan. Setting `mock=true` alone does not
    guarantee that Terraform makes no AWS calls. Authenticated plans in `plan.yml`
    run only on manual dispatch from `master` or `develop`.
 
-Local: `python3 scripts/terra_diagram.py generate examples/input.txt terraform/generated.tf` and `python3 -m unittest discover tests`.
+Authenticated CI plans require repository/environment variables `RDS_AVAILABILITY_ZONES`
+(JSON list), `RDS_WINDOWS_AMI_ID`, `RDS_CLIENT_CIDR`, `RDS_CUSTOMER_GATEWAY_IP`,
+`RDS_ON_PREM_CIDR`, `RDS_AD_DOMAIN_NAME` and `RDS_AD_DNS_IPS` (JSON list). These values
+must describe your own network; the mock tests use documentation-only addresses.

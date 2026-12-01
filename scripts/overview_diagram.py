@@ -35,40 +35,46 @@ def render(plan):
     vertex("title", "Conceptual overview | offline inventory, not a deployed architecture",
            "text;html=1;fontSize=20;fontStyle=1;fontColor=#232F3E;", 30, 15, 1370, 40)
     vertex("user", "Remote user / client\n(concept)", text, 30, 180, 155, 65)
-    vertex("domain", "Domain / DNS\n(not configured)", text, 30, 310, 155, 65)
-    vertex("broker", "Remote session broker\n(planned, not deployed)", text, 30, 440, 155, 70)
-    vertex("mock", "Offline mock inventory\n(no AWS calls)", text, 30, 590, 155, 65)
+    vertex("domain", "Existing AD / DNS\non premises", text, 30, 440, 155, 70)
+    vertex("sql", "External SQL for broker HA\n(manual prerequisite)", text, 30, 590, 155, 65)
     vertex("cloud", "AWS Cloud", GROUP % GROUPS["cloud"], 250, 70, 1100, 750)
     vertex("account", "AWS account (dev / test / prod profiles are placeholders)",
            GROUP % GROUPS["account"], 20, 45, 1060, 670, "cloud")
     vertex("region", "Region (profile example: eu-central-1)", GROUP % GROUPS["region"],
            20, 45, 1020, 590, "account")
-    vertex("vpc", "Private VPC / 3 availability zones", GROUP % GROUPS["vpc"],
+    vertex("vpc", "VPC / two availability zones", GROUP % GROUPS["vpc"],
            20, 45, 650, 470, "region")
 
-    if "aws_lb.frontend" in addresses:
-        icon("nlb", "Internal network\nload balancer", "elastic_load_balancing", "network", 55, 190, "vpc")
-    if "aws_instance.frontend" in addresses:
-        icon("frontend", "Chef frontends\n(count configurable)", "ec2", "compute", 260, 100, "vpc")
-    if "aws_instance.backend" in addresses:
-        icon("backend", "Chef backends\n(count configurable)", "ec2", "compute", 465, 190, "vpc")
+    if "aws_lb.gateway" in addresses:
+        icon("nlb", "Public NLB\nTCP 443", "elastic_load_balancing", "network", 55, 190, "vpc")
+    if "aws_instance.gateway" in addresses:
+        icon("gateway", "RD Gateway x2\nprivate", "ec2", "compute", 245, 90, "vpc")
+    if "aws_instance.broker" in addresses:
+        icon("broker", "RD Broker x2\nprivate", "ec2", "compute", 440, 90, "vpc")
+    if "aws_instance.session_host" in addresses:
+        icon("session", "Session Host x2\nprivate", "ec2", "compute", 440, 290, "vpc")
+    if "aws_vpn_connection.ad" in addresses:
+        icon("vpn", "Site-to-Site VPN\n2 tunnels", "vpn_connection", "network", 55, 355, "vpc")
     if "aws_cloudwatch_log_group.flow" in addresses:
         icon("logs", "VPC flow logs\nCloudWatch", "cloudwatch_2", "mgmt", 780, 110, "region")
     if "aws_iam_role.node" in addresses:
         icon("iam", "EC2 role / SSM\ninstance profile", "identity_and_access_management", "security", 780, 330, "region")
-    if {"aws_lb.frontend", "aws_instance.frontend"} <= addresses:
-        edge("e-nlb", "nlb", "frontend", "TCP 443")
-    if {"aws_instance.frontend", "aws_instance.backend"} <= addresses:
-        edge("e-backend", "frontend", "backend", "TCP 5432, 9200, 9300,\n2379, 2380, 7331")
+    if {"aws_lb.gateway", "aws_instance.gateway"} <= addresses:
+        edge("e-nlb", "nlb", "gateway", "TCP 443")
+    if {"aws_instance.gateway", "aws_instance.session_host"} <= addresses:
+        edge("e-session", "gateway", "session", "RDP 3389\nmanual setup", True)
+    if {"aws_instance.broker", "aws_instance.session_host"} <= addresses:
+        edge("e-broker", "broker", "session", "broker / collection\nmanual setup", True)
     if {"aws_vpc.this", "aws_cloudwatch_log_group.flow"} <= addresses:
         edge("e-logs", "vpc", "logs", "VPC flow logs")
-    if {"aws_iam_role.node", "aws_instance.frontend"} <= addresses:
-        edge("e-iam", "iam", "frontend", "instance profile")
-    edge("e-user", "user", "domain", "illustrative", True)
-    edge("e-domain", "domain", "broker", "illustrative", True)
-    if "aws_lb.frontend" in addresses:
-        edge("e-remote", "broker", "nlb", "private access not provisioned", True)
-    edge("e-mock", "mock", "account", "illustrative profiles", True)
+    if {"aws_iam_role.node", "aws_instance.gateway"} <= addresses:
+        edge("e-iam", "iam", "gateway", "SSM role")
+    if "aws_lb.gateway" in addresses:
+        edge("e-user", "user", "nlb", "restricted TCP 443", True)
+    if "aws_vpn_connection.ad" in addresses:
+        edge("e-domain", "domain", "vpn", "VPN peer setup", True)
+    if "aws_instance.broker" in addresses:
+        edge("e-sql", "sql", "broker", "HA database", True)
     vertex("legend", "Solid: Terraform-configured relationship   |   Dashed: conceptual only; not provisioned\n"
            "Inventory is parsed from Terraform source, not a Terraform plan or evidence of deployed resources.",
            text, 250, 840, 1100, 55)

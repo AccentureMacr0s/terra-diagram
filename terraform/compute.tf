@@ -10,7 +10,6 @@ resource "aws_iam_role" "node" {
   })
 }
 
-# Session Manager access instead of SSH.
 resource "aws_iam_role_policy_attachment" "ssm" {
   role       = aws_iam_role.node.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
@@ -21,82 +20,102 @@ resource "aws_iam_instance_profile" "node" {
   role = aws_iam_role.node.name
 }
 
-resource "aws_instance" "frontend" {
-  count                  = var.frontend_count
-  ami                    = var.ami_id
-  instance_type          = var.frontend_instance_type
-  subnet_id              = aws_subnet.private[count.index % length(local.azs)].id
-  vpc_security_group_ids = [aws_security_group.frontend.id]
-  iam_instance_profile   = aws_iam_instance_profile.node.name
-  ebs_optimized          = true
-  monitoring             = true
-
+resource "aws_instance" "gateway" {
+  count                       = 2
+  ami                         = var.windows_ami_id
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.private[count.index].id
+  vpc_security_group_ids      = [aws_security_group.servers.id]
+  iam_instance_profile        = aws_iam_instance_profile.node.name
+  associate_public_ip_address = false
+  ebs_optimized               = true
+  monitoring                  = true
   metadata_options {
     http_endpoint = "enabled"
     http_tokens   = "required"
   }
-
   root_block_device {
     encrypted = true
   }
-
-  tags = merge(local.tags, { Name = "${var.name}-frontend-${count.index + 1}", Role = "chef-frontend" })
+  tags = merge(local.tags, { Name = "${var.name}-gateway-${count.index + 1}", Role = "rd-gateway" })
 }
 
-resource "aws_instance" "backend" {
-  count                  = var.backend_count
-  ami                    = var.ami_id
-  instance_type          = var.backend_instance_type
-  subnet_id              = aws_subnet.private[count.index % length(local.azs)].id
-  vpc_security_group_ids = [aws_security_group.backend.id]
-  iam_instance_profile   = aws_iam_instance_profile.node.name
-  ebs_optimized          = true
-  monitoring             = true
-
+resource "aws_instance" "broker" {
+  count                       = 2
+  ami                         = var.windows_ami_id
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.private[count.index].id
+  vpc_security_group_ids      = [aws_security_group.servers.id]
+  iam_instance_profile        = aws_iam_instance_profile.node.name
+  associate_public_ip_address = false
+  ebs_optimized               = true
+  monitoring                  = true
   metadata_options {
     http_endpoint = "enabled"
     http_tokens   = "required"
   }
-
   root_block_device {
     encrypted = true
   }
-
-  tags = merge(local.tags, { Name = "${var.name}-backend-${count.index + 1}", Role = "chef-backend" })
+  tags = merge(local.tags, { Name = "${var.name}-broker-${count.index + 1}", Role = "rd-broker" })
 }
 
-resource "aws_lb" "frontend" {
-  # checkov:skip=CKV_AWS_91:NLB access logs need a dedicated S3 bucket policy; VPC flow logs cover traffic auditing.
-  name                             = "${var.name}-fe"
-  internal                         = true
+resource "aws_instance" "session_host" {
+  count                       = 2
+  ami                         = var.windows_ami_id
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.private[count.index].id
+  vpc_security_group_ids      = [aws_security_group.servers.id]
+  iam_instance_profile        = aws_iam_instance_profile.node.name
+  associate_public_ip_address = false
+  ebs_optimized               = true
+  monitoring                  = true
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+  root_block_device {
+    encrypted = true
+  }
+  tags = merge(local.tags, { Name = "${var.name}-session-${count.index + 1}", Role = "rd-session-host" })
+}
+
+resource "aws_lb" "gateway" {
+  # checkov:skip=CKV_AWS_91:TCP-only NLB cannot generate NLB TLS access logs; enable gateway logs and VPC flow logs.
+  name                             = "${var.name}-gateway"
+  internal                         = false
   load_balancer_type               = "network"
-  subnets                          = aws_subnet.private[*].id
+  subnets                          = aws_subnet.public[*].id
+  security_groups                  = [aws_security_group.nlb.id]
   enable_deletion_protection       = true
   enable_cross_zone_load_balancing = true
   tags                             = local.tags
 }
 
-resource "aws_lb_target_group" "frontend" {
-  name     = "${var.name}-fe"
+resource "aws_lb_target_group" "gateway" {
+  name     = "${var.name}-gateway"
   port     = 443
   protocol = "TCP"
   vpc_id   = aws_vpc.this.id
-  tags     = local.tags
+  health_check {
+    protocol = "TCP"
+    port     = "443"
+  }
+  tags = local.tags
 }
 
-resource "aws_lb_target_group_attachment" "frontend" {
-  count            = var.frontend_count
-  target_group_arn = aws_lb_target_group.frontend.arn
-  target_id        = aws_instance.frontend[count.index].id
+resource "aws_lb_target_group_attachment" "gateway" {
+  count            = 2
+  target_group_arn = aws_lb_target_group.gateway.arn
+  target_id        = aws_instance.gateway[count.index].id
 }
 
-resource "aws_lb_listener" "frontend" {
-  load_balancer_arn = aws_lb.frontend.arn
+resource "aws_lb_listener" "gateway" {
+  load_balancer_arn = aws_lb.gateway.arn
   port              = 443
   protocol          = "TCP"
-
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.frontend.arn
+    target_group_arn = aws_lb_target_group.gateway.arn
   }
 }

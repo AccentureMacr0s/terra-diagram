@@ -135,15 +135,15 @@ class OverviewTest(unittest.TestCase):
         import overview_diagram
 
         plan = {"resource_changes": [
-            {"address": "aws_lb.frontend"},
-            {"address": "aws_instance.frontend"},
+            {"address": "aws_lb.gateway"},
+            {"address": "aws_instance.gateway"},
         ]}
         root = ElementTree.fromstring(overview_diagram.render(plan))
         cells = {cell.get("id"): cell for cell in root.iter("mxCell")}
         self.assertIn("nlb", cells)
-        self.assertIn("frontend", cells)
-        self.assertNotIn("backend", cells)
-        self.assertNotIn("e-backend", cells)
+        self.assertIn("gateway", cells)
+        self.assertNotIn("session", cells)
+        self.assertNotIn("e-session", cells)
         self.assertEqual(cells["e-nlb"].get("value"), "TCP 443")
-        self.assertIn("dashed=1", cells["e-remote"].get("style"))
-        self.assertIn("not provisioned", cells["e-remote"].get("value"))
+        self.assertIn("dashed=1", cells["e-user"].get("style"))
+        self.assertIn("restricted", cells["e-user"].get("value"))
