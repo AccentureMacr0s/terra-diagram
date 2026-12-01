@@ -17,6 +17,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import drawio_diagram  # noqa: E402
+import overview_diagram  # noqa: E402
 import terra_diagram  # noqa: E402
 import tf_to_plan  # noqa: E402
 
@@ -30,6 +31,8 @@ def main(argv):
     os.makedirs(os.path.join(ROOT, "docs"), exist_ok=True)
     with open(os.path.join(ROOT, "docs", "architecture.drawio"), "w", encoding="utf-8") as f:
         f.write(drawio_diagram.render(plan, account=os.environ.get("AWS_ACCOUNT_NAME", ""), region=os.environ.get("AWS_REGION", "")))
+    with open(os.path.join(ROOT, "docs", "overview.drawio"), "w", encoding="utf-8") as f:
+        f.write(overview_diagram.render(plan))
     with open(os.path.join(ROOT, "docs", "diagram.md"), "w", encoding="utf-8") as f:
         f.write("# Terraform diagram\n\n" + diagram + "\n")
     text = open(readme, encoding="utf-8").read()

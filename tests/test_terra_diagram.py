@@ -127,3 +127,23 @@ class DrawioTest(unittest.TestCase):
         self.assertIn("group_account", xml)
         self.assertIn("resIcon=mxgraph.aws4.ec2", xml)
         self.assertIn('source="n_aws_vpc_v"', xml)
+
+
+class OverviewTest(unittest.TestCase):
+    def test_inventory_controls_resource_nodes(self):
+        from xml.etree import ElementTree
+        import overview_diagram
+
+        plan = {"resource_changes": [
+            {"address": "aws_lb.frontend"},
+            {"address": "aws_instance.frontend"},
+        ]}
+        root = ElementTree.fromstring(overview_diagram.render(plan))
+        cells = {cell.get("id"): cell for cell in root.iter("mxCell")}
+        self.assertIn("nlb", cells)
+        self.assertIn("frontend", cells)
+        self.assertNotIn("backend", cells)
+        self.assertNotIn("e-backend", cells)
+        self.assertEqual(cells["e-nlb"].get("value"), "TCP 443")
+        self.assertIn("dashed=1", cells["e-remote"].get("style"))
+        self.assertIn("not provisioned", cells["e-remote"].get("value"))

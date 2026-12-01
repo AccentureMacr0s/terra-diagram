@@ -14,3 +14,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^(terraform/.*\.tf|scripts/.*\.py)$
+      - id: overview-png
+        name: export overview PNG
+        entry: python3 scripts/export_overview.py
+        language: system
+        pass_filenames: false
+        files: ^(terraform/.*\.tf|scripts/.*\.py|docs/overview\.drawio)$
