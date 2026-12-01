@@ -39,10 +39,10 @@ def _strip(addr):
     return re.sub(r"\[[^\]]*\]", "", addr)
 
 
-def build_graph(plan):
+def build_graph(plan, include_all=False):
     nodes = {}
     for rc in plan.get("resource_changes", []):
-        if rc["type"] not in ICONS:
+        if not include_all and rc["type"] not in ICONS:
             continue
         n = nodes.setdefault(_strip(rc["address"]), {"type": rc["type"], "name": rc["name"], "count": 0})
         n["count"] += 1

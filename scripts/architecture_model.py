@@ -1,0 +1,120 @@
+"""Validated desired-state inventory; Terraform HCL and state remain authoritative."""
+import ipaddress
+import re
+
+import drawio_diagram
+import terra_diagram
+
+ADDRESS = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
+
+
+def validate(model):
+    if not isinstance(model, dict) or set(model) != {"version", "resources"}:
+        raise ValueError("model must contain only version and resources")
+    if type(model["version"]) is not int or model["version"] != 1:
+        raise ValueError("model version must be 1")
+    if not isinstance(model["resources"], list):
+        raise ValueError("resources must be a list")
+    resources = {}
+    for item in model["resources"]:
+        if not isinstance(item, dict) or set(item) - {"address", "depends_on", "properties"}:
+            raise ValueError("each resource must contain address, optional depends_on and properties")
+        address = item.get("address")
+        if not isinstance(address, str) or not ADDRESS.fullmatch(address):
+            raise ValueError(f"invalid resource address: {address!r}")
+        if address in resources:
+            raise ValueError(f"duplicate resource: {address}")
+        dependencies = item.get("depends_on", [])
+        if not isinstance(dependencies, list) or not all(isinstance(d, str) for d in dependencies):
+            raise ValueError(f"{address}: depends_on must be a list of addresses")
+        if len(set(dependencies)) != len(dependencies):
+            raise ValueError(f"{address}: duplicate dependency")
+        properties = item.get("properties", {})
+        if not isinstance(properties, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in properties.items()):
+            raise ValueError(f"{address}: properties must be string pairs")
+        resources[address] = {"address": address, "depends_on": sorted(dependencies),
+                              "properties": dict(sorted(properties.items()))}
+    for address, item in resources.items():
+        missing = set(item["depends_on"]) - resources.keys()
+        if missing:
+            raise ValueError(f"{address}: unknown dependencies: {', '.join(sorted(missing))}")
+    visited, visiting = set(), set()
+
+    def visit(address):
+        if address in visiting:
+            raise ValueError(f"dependency cycle involving {address}")
+        if address not in visited:
+            visiting.add(address)
+            for dependency in resources[address]["depends_on"]:
+                visit(dependency)
+            visiting.remove(address)
+            visited.add(address)
+
+    for address in resources:
+        visit(address)
+    return resources
+
+
+def plan_shape(model):
+    resources = validate(model)
+    return {
+        "resource_changes": [
+            {"address": address, "type": address.split(".")[0], "name": address.split(".")[1],
+             "change": {"actions": ["create"]}}
+            for address in sorted(resources)
+        ],
+        "configuration": {"root_module": {"resources": [
+            {"address": address, "expressions": {
+                "dependencies": {"references": resources[address]["depends_on"]}}}
+            for address in sorted(resources)
+        ]}},
+    }
+
+
+def mermaid(model):
+    return terra_diagram.mermaid(plan_shape(model)).replace(
+        "# Terraform plan diagram", "# Desired architecture model (not a Terraform plan)")
+
+
+def drawio(model):
+    return drawio_diagram.render(plan_shape(model), include_all=True)
+
+
+def diff(before, after):
+    old, new = validate(before), validate(after)
+    removed = sorted(old.keys() - new.keys())
+    return {
+        "added": sorted(new.keys() - old.keys()),
+        "removed": removed,
+        "changed": sorted(key for key in old.keys() & new.keys() if old[key] != new[key]),
+        "warning": "Model removals may affect infrastructure; inspect a real Terraform plan."
+                   if removed else None,
+    }
+
+
+def generate(model):
+    """Generate only the legacy supported subset; Copilot owns other HCL changes."""
+    resources = validate(model)
+    items = []
+    kinds = {"aws_vpc": "vpc", "aws_subnet": "subnet", "aws_s3_bucket": "bucket"}
+    for address, item in sorted(resources.items()):
+        typ, name = address.split(".")
+        if typ not in kinds:
+            raise ValueError(f"{address}: unsupported by the legacy generator; author HCL separately")
+        props = item["properties"]
+        allowed = {"aws_vpc": {"cidr"}, "aws_subnet": {"cidr", "vpc"}, "aws_s3_bucket": set()}[typ]
+        if set(props) - allowed:
+            raise ValueError(f"{address}: unsupported properties: {sorted(set(props) - allowed)}")
+        if "cidr" in props:
+            try:
+                ipaddress.IPv4Network(props["cidr"])
+            except ValueError as exc:
+                raise ValueError(f"{address}: invalid IPv4 CIDR") from exc
+        if typ == "aws_subnet":
+            vpc = props.get("vpc", "")
+            if not terra_diagram.NAME_RE.fullmatch(vpc) or item["depends_on"] != [f"aws_vpc.{vpc}"]:
+                raise ValueError(f"{address}: depends_on must contain exactly the named VPC")
+        elif item["depends_on"]:
+            raise ValueError(f"{address}: legacy generator cannot represent dependencies")
+        items.append((kinds[typ], name, props))
+    return terra_diagram.render_tf(items)

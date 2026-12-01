@@ -63,8 +63,8 @@ EDGE = "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;
 COLS, CELL_W, CELL_H, PAD = 4, 130, 120, 40
 
 
-def render(plan, account="", region=""):
-    nodes, edges = build_graph(plan)
+def render(plan, account="", region="", include_all=False):
+    nodes, edges = build_graph(plan, include_all=include_all)
     addrs = sorted(nodes)
     rows = max(1, -(-len(addrs) // COLS))
     vpc_w, vpc_h = COLS * CELL_W + 2 * PAD, rows * CELL_H + 2 * PAD

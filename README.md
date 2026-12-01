@@ -96,7 +96,7 @@ The draw.io file uses the official AWS (aws4) icon library with Cloud > Account 
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 5.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 5.100.0 |
 
 ## Modules
 
@@ -142,7 +142,7 @@ No modules.
 | <a name="input_backend_instance_type"></a> [backend\_instance\_type](#input\_backend\_instance\_type) | n/a | `string` | `"m5.large"` | no |
 | <a name="input_frontend_count"></a> [frontend\_count](#input\_frontend\_count) | Number of Chef Infra Server frontends (HA needs >= 2). | `number` | `3` | no |
 | <a name="input_frontend_instance_type"></a> [frontend\_instance\_type](#input\_frontend\_instance\_type) | n/a | `string` | `"m5.large"` | no |
-| <a name="input_mock"></a> [mock](#input\_mock) | Skip credential/account validation (no AWS calls) for local plans. | `bool` | `false` | no |
+| <a name="input_mock"></a> [mock](#input\_mock) | Skip credential/account validation only; this does not mock AWS API calls. | `bool` | `false` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name prefix for all resources. | `string` | `"chef-ha"` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | n/a | `map(string)` | `{}` | no |
 | <a name="input_vpc_cidr"></a> [vpc\_cidr](#input\_vpc\_cidr) | CIDR block of the VPC. | `string` | `"10.0.0.0/16"` | no |
@@ -180,6 +180,30 @@ python scripts/drawio_diagram.py plan.json out.drawio --account dev --region eu-
 python -m unittest discover tests
 ```
 
+### Copilot architecture factory
+
+Use the repository's [Terraform Architect custom agent](.github/agents/terraform-architect.agent.md)
+to interpret requests and author Terraform. Python validates the proposed JSON model,
+compares it and renders diagrams; it does not interpret natural language or replace
+Terraform state. Install `python -m pip install -r requirements.txt` for repository comparison.
+
+```bash
+python scripts/factory.py validate examples/architecture.json
+python scripts/factory.py diff examples/architecture.json examples/architecture.json
+python scripts/factory.py mermaid examples/architecture.json /tmp/model.md
+python scripts/factory.py drawio examples/architecture.json /tmp/model.drawio
+python scripts/factory.py generate examples/architecture.json /tmp/generated.tf
+python scripts/factory.py compare-repos https://github.com/terraform-aws-modules/terraform-aws-vpc https://github.com/terraform-aws-modules/terraform-aws-security-group
+terraform show -json tfplan > plan.json
+python scripts/factory.py plan-report plan.json
+```
+
+The model generator supports only VPC, subnet and bucket examples; other Terraform is
+authored by Copilot. Model diffs and diagrams are not real plans. A real plan report
+warns on deletions and replacements without blocking CI; plan files may contain secrets
+and should not be committed. Repository comparison is static and unauthenticated;
+it never executes downloaded code. See [architecture details](docs/ARCHITECTURE.md).
+
 See [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 On headless Linux PNG export also requires `xvfb-run`. Use draw.io Desktop 32.7.4 for
@@ -195,6 +219,9 @@ Text description → Terraform → `validate` + security scan → `plan` → Mer
 1. Write `input.txt` (see `examples/input.txt`).
 2. CI (`.github/workflows/plan.yml`) generates `terraform/generated.tf`, validates, scans with checkov, plans and publishes `docs/diagram.md`.
 3. Auth is GitHub OIDC only (see `aws-oidc-trust.md`); no static AWS keys. Multi-account via `accounts/registry.json`.
-4. Without a configured role, the plan runs in mock mode (`-var mock=true`, no AWS calls).
+4. Without an authorized role, the workflow runs mock-provider tests and renders a
+   source inventory instead of running a plan. Setting `mock=true` alone does not
+   guarantee that Terraform makes no AWS calls. Authenticated plans in `plan.yml`
+   run only on manual dispatch from `master` or `develop`.
 
 Local: `python3 scripts/terra_diagram.py generate examples/input.txt terraform/generated.tf` and `python3 -m unittest discover tests`.
