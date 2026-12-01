@@ -49,6 +49,9 @@ unresolved; synthetic `create` actions are an internal diagram format, not a pla
 For actual resource instances and configuration references use Terraform plan JSON.
 Neither plan references nor state alone prove network topology; Terraform state-only
 graph rendering and complete dynamic/module dependency resolution are not implemented.
+Mermaid includes plan resource changes; the generic draw.io/PNG graph omits resource
+types without a registered icon and their edges. Plan diagrams may contain sensitive
+addresses or instance keys and must not be published without review.
 The mock workflow pipes Terraform test JSON directly to a diagram renderer and uploads
 only the value-free diagram. It groups instances by source resource and uses approximate
 source references for edges; it is not a plan against AWS state. The renderer currently
