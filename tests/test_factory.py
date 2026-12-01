@@ -117,7 +117,17 @@ class PlanTests(unittest.TestCase):
             "after_unknown": {"nested": [{"id": True}]},
         })
         plan = {"format_version": "1.2", "terraform_version": "1.9.8",
-                "planned_values": {"outputs": {"secret": {"value": "secret-planned"}}},
+                "planned_values": {
+                    "root_module": {
+                        "resources": [
+                            {"address": "aws_instance.private",
+                             "values": {"password": "secret-planned"},
+                             "sensitive_values": {"password": True}}],
+                        "child_modules": [{"resources": [
+                            {"address": "module.child.aws_db_instance.db",
+                             "values": {"password": "secret-nested"},
+                             "sensitive_values": {"password": True}}]}]},
+                    "outputs": {"secret": {"value": "secret-planned", "sensitive": True}}},
                 "resource_changes": changes, "output_changes": {
                     "secret-output": {"actions": ["update"], "after": "secret-output-value",
                                       "after_sensitive": True, "after_unknown": True}}}
@@ -127,6 +137,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(result["potentially_destructive_changes"], 3)
         self.assertEqual(result["resource_changes_with_sensitive_values"], 1)
         self.assertEqual(result["resource_changes_with_unknown_values"], 1)
+        self.assertEqual(result["planned_resources_with_sensitive_values"], 2)
+        self.assertEqual(result["planned_outputs_with_sensitive_values"], 1)
         self.assertEqual(result["output_changes_with_sensitive_values"], 1)
         self.assertEqual(result["output_changes_with_unknown_values"], 1)
         self.assertNotIn("secret", json.dumps(result))

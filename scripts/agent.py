@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Terraform authoring agent.
+"""Legacy LLM-based Terraform generator; not used by the Copilot workflow or CI.
 
 usage: agent.py REQUEST_FILE TERRAFORM_DIR [MAX_ITERATIONS]
 
-Reads the user's plain-text request, asks an LLM (GitHub Models, authenticated with
-GITHUB_TOKEN) to create/edit/delete the Terraform files, then validates them with
-`terraform fmt/validate` and checkov, feeding failures back until everything passes.
-Without a token the existing files are only validated (no LLM call).
+Reads an explicitly supplied request file and asks GitHub Models (authenticated with
+GITHUB_TOKEN) to create/edit/delete Terraform files, then validates them. Use
+request.txt with the interactive Terraform Architect instead; this utility is retained
+only for legacy, manually invoked experiments and is not a substitute for Terraform
+authoring or validation by the repository's primary workflow.
 """
 import json
 import os

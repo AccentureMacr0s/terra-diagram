@@ -68,9 +68,37 @@ jobs:
         self.assertNotIn("pull_request:", text)
         self.assertIn("github.ref == 'refs/heads/master'", text)
         self.assertIn("!github.ref_protected", text)
+        self.assertIn("id-token: write", text)
+        self.assertIn("options: [dev, test]", text)
+        self.assertNotIn("profile: prod", text)
+        self.assertIn('terraform show -json "$plan"', text)
+        self.assertIn("plan-report.json", text)
+        self.assertNotIn("terraform-plan", text.split("path:", 1)[-1])
         trust = (ROOT / "aws-oidc-trust.md").read_text(encoding="utf-8")
         self.assertIn("repo:AccentureMacr0s/terra-diagram:ref:refs/heads/master", trust)
         self.assertNotIn("repo:AccentureMacr0s/terra-diagram:*", trust)
+
+    def test_ci_validates_committed_hcl_and_mock_tests_require_native_version(self):
+        offline = (ROOT / ".github/workflows/offline-validate.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request:", offline)
+        self.assertIn("terraform validate", offline)
+        self.assertNotIn("input.txt", offline)
+        versions = (ROOT / "terraform/versions.tf").read_text(encoding="utf-8")
+        self.assertIn('required_version = ">= 1.7.0"', versions)
+        mock = (ROOT / ".github/workflows/mock-test.yml").read_text(encoding="utf-8")
+        self.assertIn('terraform_version: "~1.9"', mock)
+        test_file = (ROOT / "terraform/tests/network.tftest.hcl").read_text(encoding="utf-8")
+        self.assertIn('mock_provider "aws" {}', test_file)
+
+    def test_architecture_model_schema_definitions_resolve_from_root(self):
+        import json
+        schema = json.loads((ROOT / "docs/architecture-model.schema.json").read_text(encoding="utf-8"))
+        self.assertIn("value", schema["$defs"])
+        self.assertEqual(
+            schema["properties"]["resources"]["items"]["properties"]["properties"]
+            ["additionalProperties"],
+            {"$ref": "#/$defs/value"},
+        )
 
 
 if __name__ == "__main__":
